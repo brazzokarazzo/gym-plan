@@ -88,6 +88,13 @@ h3{font-size:17px;margin:0;font-weight:650}
 .chips.area .chip.on{background:var(--accbg);color:var(--acc);border-color:var(--acc)}
 .chips.cat .chip{background:transparent;border:1px dashed var(--line);padding:6px 12px}
 .chips.cat .chip.on{background:var(--tx);color:var(--bg);border:1px solid var(--tx)}
+.mlink{color:var(--acc);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
+svg.body{display:block;width:100%;max-width:340px;margin:0 auto}
+svg.body .bb{fill:var(--bg3);stroke:var(--line);stroke-width:.6}
+svg.body .m{fill:var(--line);stroke:var(--bg2);stroke-width:.6}
+svg.body .m.se{fill:var(--acc2);opacity:.5}
+svg.body .m.hi{fill:var(--acc)}
+svg.body text{font-size:8px;fill:var(--tx3)}
 .abadge{display:inline-block;font-size:11px;font-weight:650;line-height:1.4;color:var(--acc);background:var(--accbg);border-radius:6px;padding:1px 7px;white-space:nowrap;vertical-align:middle}
 .hnpill{color:var(--acc);font-weight:600}
 .hero{background:linear-gradient(135deg,#ff6a3d,#c2185b);border:0;color:#fff}
@@ -835,7 +842,7 @@ function vHist() {
     <div class="card"><div class="row between" style="margin-bottom:10px"><h3>Sätze pro Muskel</h3><span class="tiny muted">letzte 7 Tage · grün = 10–20</span></div>`;
   STRENGTH_MUSCLES.forEach(m => {
     const v = ms[m];
-    h += `<div style="margin:9px 0"><div class="row between small"><span>${m}</span><span class="muted">${fmtN(v)}</span></div>
+    h += `<div style="margin:9px 0"><div class="row between small"><span>${muscleLink(m)}</span><span class="muted">${fmtN(v)}</span></div>
       <div class="bar"><div class="zone" style="left:${10/maxS*100}%;width:${10/maxS*100}%"></div><i style="width:${Math.min(100, v / maxS * 100)}%;${v >= 10 && v <= 20 ? 'background:var(--ok)' : ''}"></i></div></div>`;
   });
   h += `<div class="row between small" style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line)"><span>🚴 Cardio</span><span class="muted">${fmtN(carMin)} min</span></div></div>`;
@@ -859,14 +866,72 @@ function woDetailHTML(id) {
   const w = S.workouts.find(x => x.id === id); if (!w) return '';
   const vol = w.entries.reduce((b, e) => b + e.sets.reduce((c, s) => c + (s.w || 0) * (s.r || 0), 0), 0);
   return `<h2 style="margin-top:6px">${esc(w.name)}</h2><div class="muted small" style="margin-bottom:12px">${fmtDate(w.start)} · ${new Date(w.start).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} · ${fmtDur((w.end||w.start) - w.start)} · ${Math.round(vol)} kg Volumen</div>
-    ${w.entries.map(e => { const c = isCardio(exById(e.exId)); return `<div class="card"><b>${c ? '🚴 ' : ''}${esc(exById(e.exId).name)}</b> ${areaBadge(exById(e.exId))}<div class="small muted" style="margin-top:4px">${e.sets.map((s, i) => c ? `${i + 1}. ${fmtCardio(s)}` : `${i + 1}. ${fmtN(s.w)} kg × ${s.r}${s.rir != null ? ' @ RIR ' + s.rir : ''}`).join('<br>')}</div></div>`; }).join('')}
+    ${w.entries.map(e => { const c = isCardio(exById(e.exId)); return `<div class="card"><b>${c ? '🚴 ' : ''}${esc(exById(e.exId).name)}</b> ${areaBadge(exById(e.exId))}${c ? '' : `<div class="small" style="margin-top:4px">💪 ${[exById(e.exId).muscle, ...(exById(e.exId).sec || [])].map(m => muscleLink(m, w.id)).join(', ')}</div>`}<div class="small muted" style="margin-top:4px">${e.sets.map((s, i) => c ? `${i + 1}. ${fmtCardio(s)}` : `${i + 1}. ${fmtN(s.w)} kg × ${s.r}${s.rir != null ? ' @ RIR ' + s.rir : ''}`).join('<br>')}</div></div>`; }).join('')}
     <button class="btn block" data-a="reopenWo" data-w="${w.id}" style="margin-bottom:10px">✏️ Training bearbeiten</button>
     <button class="btn sec block" data-a="closeSheet" style="margin-bottom:10px">Schließen</button>
     <button class="btn danger block" data-a="delWo" data-w="${w.id}">Training löschen</button>`;
 }
 
+/* ---------- Muskelgrafik (offline, inline SVG) ---------- */
+const MUSCLE_INFO = {
+  'Brust': 'Großer Brustmuskel (M. pectoralis major). Er drückt die Arme nach vorn und zur Körpermitte.',
+  'Rücken': 'Breiter Rückenmuskel (Latissimus), Trapez- und Rautenmuskeln. Sie ziehen die Arme nach hinten und unten und halten die Schulterblätter stabil.',
+  'Schultern': 'Deltamuskel mit vorderem, seitlichem und hinterem Anteil. Er hebt den Arm in alle Richtungen.',
+  'Bizeps': 'Zweiköpfiger Oberarmmuskel. Er beugt den Ellbogen und dreht den Unterarm nach außen.',
+  'Trizeps': 'Dreiköpfiger Oberarmmuskel. Er streckt den Ellbogen.',
+  'Quadrizeps': 'Vierköpfiger Oberschenkelmuskel vorn. Er streckt das Knie.',
+  'Beinbeuger': 'Hamstrings an der Oberschenkelrückseite. Sie beugen das Knie und strecken die Hüfte.',
+  'Gesäß': 'Großer, mittlerer und kleiner Gesäßmuskel. Sie strecken und stabilisieren die Hüfte.',
+  'Waden': 'Zwillingswaden- und Schollenmuskel. Sie strecken das Sprunggelenk (Zehenspitzen).',
+  'Bauch': 'Gerader und schräge Bauchmuskeln. Sie beugen und drehen den Rumpf.',
+  'Unterer Rücken': 'Rückenstrecker (Erector spinae). Er streckt und stabilisiert die Wirbelsäule.'
+};
+const E = (cx, cy, rx, ry) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
+const P = d => `<path d="${d}"/>`;
+const MREG = [
+  // Vorderseite (Mitte x=50)
+  ['Schultern', E(30, 41, 8, 7) + E(70, 41, 8, 7)],
+  ['Brust', P('M50,36 L37,36 Q31,42 33,52 Q42,57 50,54 Z') + P('M50,36 L63,36 Q69,42 67,52 Q58,57 50,54 Z')],
+  ['Bizeps', E(26, 60, 5, 11) + E(74, 60, 5, 11)],
+  ['Bauch', '<rect x="42" y="57" width="16" height="29" rx="4"/>' + P('M41,58 L35,60 Q34,74 37,86 L41,86 Z') + P('M59,58 L65,60 Q66,74 63,86 L59,86 Z')],
+  ['Quadrizeps', E(42, 121, 8, 21) + E(58, 121, 8, 21)],
+  // Rückseite (Mitte x=150)
+  ['Rücken', P('M150,28 L137,37 L150,60 L163,37 Z') + P('M137,42 Q130,58 140,77 L149,73 L149,62 Z') + P('M163,42 Q170,58 160,77 L151,73 L151,62 Z')],
+  ['Schultern', E(130, 41, 8, 7) + E(170, 41, 8, 7)],
+  ['Trizeps', E(126, 60, 5, 11) + E(174, 60, 5, 11)],
+  ['Unterer Rücken', '<rect x="142" y="76" width="16" height="12" rx="3"/>'],
+  ['Gesäß', E(142, 98, 9, 9) + E(158, 98, 9, 9)],
+  ['Beinbeuger', E(142, 127, 7.5, 17) + E(158, 127, 7.5, 17)],
+  ['Waden', E(142, 162, 6, 14) + E(158, 162, 6, 14)]
+];
+// neutrale Körperteile (Kopf, Hals, Unterarme, Hände, Becken, Knie, Schienbein, Füße)
+const BODY_BASE = [50, 150].map(x => `<circle cx="${x}" cy="15" r="10"/><rect x="${x - 4}" y="24" width="8" height="8" rx="2"/>
+  ${E(x - 28, 84, 4.5, 12)}${E(x + 28, 84, 4.5, 12)}<circle cx="${x - 29}" cy="100" r="4"/><circle cx="${x + 29}" cy="100" r="4"/>
+  ${x === 50 ? P('M37,88 L63,88 L65,100 L35,100 Z') : ''}${E(x - 8, 146, 5, 4)}${E(x + 8, 146, 5, 4)}
+  ${x === 50 ? E(42, 165, 5, 15) + E(58, 165, 5, 15) : ''}${E(x - 8, 185, 6, 3.5)}${E(x + 8, 185, 6, 3.5)}`).join('')
+  + P('M37,36 Q32,60 37,86 L63,86 Q68,60 63,36 Z') + P('M137,36 Q132,60 138,88 L162,88 Q168,60 163,36 Z');
+function bodySVG(hi, sec) {
+  hi = new Set(hi || []); sec = new Set(sec || []);
+  const regs = MREG.map(([m, s]) => `<g class="m${hi.has(m) ? ' hi' : sec.has(m) ? ' se' : ''}">${s}</g>`).join('');
+  return `<svg class="body" viewBox="0 0 200 201" role="img" aria-label="Muskelgrafik: ${esc([...hi].join(', '))}">
+    <g class="bb">${BODY_BASE}</g>${regs}
+    <text x="50" y="199" text-anchor="middle">vorne</text><text x="150" y="199" text-anchor="middle">hinten</text></svg>`;
+}
+const muscleLink = (m, w) => STRENGTH_MUSCLES.includes(m) ? `<a class="mlink" data-a="muscle" data-m="${esc(m)}"${w ? ` data-w="${w}"` : ''}>${esc(m)}</a>` : esc(m);
+function muscleHTML(m, w) {
+  const exs = S.exercises.filter(e => !e.legacy && e.muscle === m).map(e => e.name);
+  const sec = S.exercises.filter(e => !e.legacy && (e.sec || []).includes(m)).map(e => e.name);
+  return `<h2 style="margin-top:6px">${esc(m)}</h2>
+    <div class="card" style="padding:10px">${bodySVG([m])}</div>
+    <div class="small" style="margin-bottom:12px">${esc(MUSCLE_INFO[m] || '')}</div>
+    ${exs.length ? `<div class="card"><h3 style="margin-bottom:6px">Hauptübungen</h3><div class="small muted">${exs.map(esc).join(' · ')}</div></div>` : ''}
+    ${sec.length ? `<div class="card"><h3 style="margin-bottom:6px">Mittrainiert bei</h3><div class="small muted">${sec.map(esc).join(' · ')}</div></div>` : ''}
+    ${w ? `<button class="btn sec block" data-a="woDetail" data-w="${w}" style="margin-bottom:10px">‹ Zurück zum Training</button>` : ''}
+    <button class="btn sec block" data-a="closeSheet">Schließen</button>`;
+}
+
 /* ---------- Mehr ---------- */
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1253,6 +1318,7 @@ const A = {
 
   // Verlauf
   woDetail: el => openSheet(woDetailHTML(el.dataset.w)),
+  muscle: el => openSheet(muscleHTML(el.dataset.m, el.dataset.w)),
   delWo: el => { if (!confirm('Training endgültig löschen?')) return; S.workouts = S.workouts.filter(w => w.id !== el.dataset.w); save(); closeSheet(); render(); },
 
   // Mehr
