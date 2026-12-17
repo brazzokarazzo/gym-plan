@@ -132,6 +132,9 @@ svg.body text{font-size:8px;fill:var(--tx3)}
 /* workout */
 #wo{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column}
 .wohead{padding:calc(var(--st) + 8px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.card.locker{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px}
+.card.locker span{font-weight:650}
+.card.locker input{width:110px;text-align:center;font-size:20px;font-weight:800;letter-spacing:2px;padding:6px 8px}
 .wohead .ttl{text-align:center;flex:1;min-width:0}
 .wohead .ttl b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #woscroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px calc(var(--sb) + 120px)}
@@ -653,7 +656,7 @@ function vTrain() {
     h += S.current.edit
       ? `<div class="card hero"><h3>Training wird bearbeitet</h3><div class="muted small" style="margin:4px 0 12px">${esc(S.current.name)} vom ${fmtDate(S.current.start)}</div>
         <button class="btn block" data-a="openWo">Weiter bearbeiten</button></div>`
-      : `<div class="card hero"><h3>Training läuft</h3><div class="muted small" style="margin:4px 0 12px">${esc(S.current.name)} · seit ${fmtDur(Date.now() - S.current.start)}</div>
+      : `<div class="card hero"><h3>Training läuft</h3><div class="muted small" style="margin:4px 0 12px">${esc(S.current.name)} · seit ${fmtDur(Date.now() - S.current.start)}${S.current.locker ? ` · 🔐 Spind ${esc(S.current.locker)}` : ''}</div>
         <button class="btn block" data-a="openWo">Fortsetzen</button></div>`;
   } else if (plan) {
     const nd = nextDay(plan);
@@ -879,7 +882,7 @@ function vHist() {
   else h += `<div class="card list" style="padding:2px 14px">` + [...inR].reverse().map(w => {
     const sets = w.entries.reduce((a, e) => a + e.sets.length, 0);
     return `<div class="item" data-a="woDetail" data-w="${w.id}"><div class="ico">${new Date(w.start).getDate()}</div><div class="grow"><div>${esc(w.name)}</div>
-      <div class="muted small">${fmtDate(w.start)} · ${fmtDur((w.end || w.start) - w.start)} · ${sets} Sätze</div></div><span class="chev">›</span></div>`;
+      <div class="muted small">${fmtDate(w.start)} · ${fmtDur((w.end || w.start) - w.start)} · ${sets} Sätze${w.locker ? ` · 🔐 ${esc(w.locker)}` : ''}</div></div><span class="chev">›</span></div>`;
   }).join('') + `</div>`;
   return h;
 }
@@ -965,7 +968,7 @@ function histDevices(inR) {
 function woDetailHTML(id) {
   const w = S.workouts.find(x => x.id === id); if (!w) return '';
   const vol = w.entries.reduce((b, e) => b + e.sets.reduce((c, s) => c + (s.w || 0) * (s.r || 0), 0), 0);
-  return `<h2 style="margin-top:6px">${esc(w.name)}</h2><div class="muted small" style="margin-bottom:12px">${fmtDate(w.start)} · ${new Date(w.start).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} · ${fmtDur((w.end||w.start) - w.start)} · ${Math.round(vol)} kg Volumen</div>
+  return `<h2 style="margin-top:6px">${esc(w.name)}</h2><div class="muted small" style="margin-bottom:12px">${fmtDate(w.start)} · ${new Date(w.start).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} · ${fmtDur((w.end||w.start) - w.start)} · ${Math.round(vol)} kg Volumen${w.locker ? ` · 🔐 Spind ${esc(w.locker)}` : ''}</div>
     ${w.entries.map(e => { const c = isCardio(exById(e.exId)); return `<div class="card"><b>${c ? '🚴 ' : ''}${esc(exById(e.exId).name)}</b> ${areaBadge(exById(e.exId))}${c ? '' : `<div class="small" style="margin-top:4px">💪 ${[exById(e.exId).muscle, ...(exById(e.exId).sec || [])].map(m => muscleLink(m, w.id)).join(', ')}</div>`}<div class="small muted" style="margin-top:4px">${e.sets.map((s, i) => c ? `${i + 1}. ${fmtCardio(s)}` : `${i + 1}. ${fmtN(s.w)} kg × ${s.r}${s.rir != null ? ' @ RIR ' + s.rir : ''}`).join('<br>')}</div></div>`; }).join('')}
     <button class="btn block" data-a="reopenWo" data-w="${w.id}" style="margin-bottom:10px">✏️ Training bearbeiten</button>
     <button class="btn sec block" data-a="closeSheet" style="margin-bottom:10px">Schließen</button>
@@ -1031,7 +1034,7 @@ function muscleHTML(m, w) {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1085,7 +1088,7 @@ function startWorkout(planId, dayId) {
 function reopenWorkout(id) {
   if (S.current) return toast(S.current.edit ? 'Es wird bereits ein Training bearbeitet' : 'Erst das laufende Training beenden');
   const w = S.workouts.find(x => x.id === id); if (!w) return;
-  S.current = { id: w.id, planId: w.planId, dayId: w.dayId, name: w.name, start: w.start, timer: null, edit: { end: w.end || w.start },
+  S.current = { id: w.id, planId: w.planId, dayId: w.dayId, name: w.name, start: w.start, timer: null, edit: { end: w.end || w.start }, locker: w.locker || '',
     entries: w.entries.map(e => ({ id: uid(), exId: e.exId, t: fullT(e.t), ...(e.cardio ? { cardio: true } : {}), sugg: {}, prev: [],
       sets: e.sets.map(s => e.cardio ? { lvl: fmtN(s.lvl), min: fmtN(s.min), done: true }
         : { w: fmtN(s.w), r: String(s.r ?? ''), rir: s.rir != null ? String(s.rir) : '', done: true }) })) };
@@ -1098,7 +1101,8 @@ function renderWorkout() {
   const done = c.entries.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0), all = c.entries.reduce((a, e) => a + e.sets.length, 0);
   let h = `<div id="wo"><div class="wohead"><button class="back" data-a="minWo">⌄</button>
     <div class="ttl"><b>${c.edit ? '✏️ ' : ''}${esc(c.name)}</b><span class="small muted">${c.edit ? `Bearbeiten · ${fmtDate(c.start)}` : `<span id="woClock">${fmtClock((Date.now() - c.start) / 1000)}</span>`} · ${done}/${all} Sätze</span></div>
-    <button class="btn sm" data-a="finishWo">${c.edit ? 'Speichern' : 'Fertig'}</button></div><div id="woscroll">`;
+    <button class="btn sm" data-a="finishWo">${c.edit ? 'Speichern' : 'Fertig'}</button></div><div id="woscroll">
+    <div class="card locker"><span>🔐 Spindnummer</span><input data-f="locker" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="z. B. 123" value="${esc(c.locker || '')}" aria-label="Spindnummer (bis zu 5 Ziffern)"></div>`;
   c.entries.forEach((e, ei) => {
     const ex = exById(e.exId), t = e.t;
     if (e.cardio) {
@@ -1179,12 +1183,12 @@ function finishWorkout() {
       if (!confirm('Keine abgehakten Sätze mehr. Gespeichertes Training löschen?')) return;
       if (i >= 0) S.workouts.splice(i, 1); S.current = null; ui.woOpen = false; save(); render(); toast('Training gelöscht'); return;
     }
-    const nw = { id: c.id, planId: c.planId, dayId: c.dayId, name: c.name, start: c.start, end: c.edit.end, entries };
+    const nw = { id: c.id, planId: c.planId, dayId: c.dayId, name: c.name, start: c.start, end: c.edit.end, entries, ...(c.locker ? { locker: c.locker } : {}) };
     if (i >= 0) S.workouts[i] = nw; else S.workouts.push(nw);
     S.current = null; ui.woOpen = false; save(); render(); toast('✓ Training aktualisiert'); return;
   }
   if (!entries.length) { if (confirm('Keine abgeschlossenen Sätze. Training verwerfen?')) { S.current = null; ui.woOpen = false; save(); render(); } return; }
-  const w = { id: c.id, planId: c.planId, dayId: c.dayId, name: c.name, start: c.start, end: Date.now(), entries };
+  const w = { id: c.id, planId: c.planId, dayId: c.dayId, name: c.name, start: c.start, end: Date.now(), entries, ...(c.locker ? { locker: c.locker } : {}) };
   const prs = entries.filter(e => !e.cardio).filter(e => { const b = bestE1rm(e.exId); const now = Math.max(...e.sets.map(s => e1rm(s.w, s.r, s.rir))); return b > 0 && now > b + 0.01; });
   S.workouts.push(w); S.current = null; ui.woOpen = false; save(); render();
   const vol = entries.reduce((b, e) => b + e.sets.reduce((c2, s) => c2 + (s.w || 0) * (s.r || 0), 0), 0);
@@ -1264,7 +1268,7 @@ function renderPick() {
   $('#pickChips').innerHTML = ['Alle', ...MUSCLES].map(m => `<button class="chip ${ui.pickFilter === m ? 'on' : ''}" data-a="pickFilter" data-k="${m}">${m}</button>`).join('');
   $('#pickList').innerHTML = S.exercises.filter(e => !e.legacy && (ui.pickFilter === 'Alle' || e.muscle === ui.pickFilter) && areaOk(e, ui.pickArea) && catOk(e, ui.pickCat) && (!q || e.name.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'))
-    .map(e => `<div class="item" data-a="pickEx" data-x="${e.id}"><div class="grow"><div>${esc(e.name)}</div><div class="muted small">${exSub(e)}</div></div><span style="color:var(--acc);font-size:22px">+</span></div>`).join('')
+    .map(e => `<div class="item" data-a="pickEx" data-x="${e.id}"><div class="grow"><div>${esc(e.name)}</div><div class="muted small">${exSub(e)}</div></div>${photoBtn(e)}${videoBtn(e)}<span style="color:var(--acc);font-size:22px;padding-left:4px">+</span></div>`).join('')
     || `<div class="empty">Nichts gefunden.</div>`;
 }
 
@@ -1447,6 +1451,7 @@ const A = {
 };
 
 document.addEventListener('click', ev => {
+  const lnk = ev.target.closest('a[href]'); if (lnk && !lnk.dataset.a) return;   // echte Links (z. B. Video) nicht abfangen
   const el = ev.target.closest('[data-a]'); if (!el) return;
   if (el.disabled) return;
   const fn = A[el.dataset.a]; if (fn) { ev.preventDefault(); fn(el, ev); }
@@ -1455,6 +1460,7 @@ document.addEventListener('input', ev => {
   const el = ev.target, f = el.dataset && el.dataset.f; if (!f) return;
   if (f === 'set') { const s = S.current.entries[+el.dataset.e].sets[+el.dataset.s]; s[el.dataset.k] = el.value.replace(/[^\d.,]/g, ''); save(); return; }
   if (f === 'item') { const k = el.dataset.k; curDay().items[+el.dataset.i][k] = (k === 'level' || k === 'minutes') ? Math.max(0, num(el.value) || 0) : Math.max(0, parseInt(el.value) || 0); save(); return; }
+  if (f === 'locker') { const v = el.value.replace(/\D/g, '').slice(0, 5); if (v !== el.value) el.value = v; if (S.current) { S.current.locker = v; save(); } return; }
   if (f === 'planName') { curPlan().name = el.value; save(); return; }
   if (f === 'dayName') { curDay().name = el.value; save(); return; }
   if (f === 'setRest') { S.settings.rest = Math.max(0, parseInt(el.value) || 0); save(); return; }
