@@ -1,7 +1,7 @@
 // Offline-Cache: App-Dateien werden beim ersten Aufruf gespeichert.
-const CACHE = 'gymplan-v30';
+const CACHE = 'gymplan-v31';
 const IMG_CACHE = 'gymplan-img';   // GerÃ¤tefotos (bleibt bei Updates erhalten)
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './logo-180.png', './logo-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
