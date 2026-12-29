@@ -134,6 +134,18 @@ svg.body text{font-size:8px;fill:var(--tx3)}
 .wohead{padding:calc(var(--st) + 8px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);background:var(--bg)}
 .dl{font-style:normal;font-weight:650;font-size:12px;color:var(--tx3);white-space:nowrap}
 .dl.up{color:var(--ok)} .dl.down{color:var(--bad)}
+.map .m{cursor:pointer}
+.map .m.l0{fill:var(--bg);stroke:var(--tx3);stroke-width:.7;stroke-dasharray:2 1.5}
+.map .m.l1{fill:color-mix(in srgb,var(--acc) 30%,var(--bg2))} .map .m.l2{fill:color-mix(in srgb,var(--acc) 62%,var(--bg2))} .map .m.l3{fill:var(--acc)}
+.mleg{display:flex;justify-content:center;gap:14px;font-size:12px;color:var(--tx2);margin-top:6px}
+.mleg i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px}
+.mleg .l0{border:1px dashed var(--tx3)} .mleg .l1{background:color-mix(in srgb,var(--acc) 30%,var(--bg2))} .mleg .l2{background:color-mix(in srgb,var(--acc) 62%,var(--bg2))} .mleg .l3{background:var(--acc)}
+.mgrid{display:grid;gap:4px 3px;align-items:center}
+.mgrid .ch{background:none;border:0;padding:4px 0;line-height:1.25;font-weight:600;min-height:36px}
+.mgrid .mn{font-size:12px;white-space:nowrap} .mgrid .mt{font-size:12px;color:var(--tx2);text-align:right;padding-left:3px}
+.mgrid i{height:20px;border-radius:5px;background:var(--bg3)}
+.mgrid i.f,.mk.f{background:var(--acc)} .mgrid i.s,.mk.s{background:color-mix(in srgb,var(--acc) 38%,var(--bg2))}
+.mk{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px}
 .balbar{position:relative;height:10px;border-radius:9px;background:var(--tx3);overflow:hidden;margin:5px 0}
 .balbar i{display:block;height:100%;background:var(--acc)}
 .balbar u{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--bg2)}
@@ -921,11 +933,12 @@ function vHist() {
       ${segChips(H_PRESETS.map(p => [p[0], p[1]]), ui.hPreset, 'hPreset')}</div>
     <div class="stats"><div class="stat"><b>${inR.length}</b><span>Trainings<br>Ø ${fmtN(Math.round(inR.length / weeks * 10) / 10)}/Wo${cmp(inR.length, prevW.length)}</span></div><div class="stat"><b>${sets}</b><span>Sätze<br>Ø ${fmtN(Math.round(sets / weeks * 10) / 10)}/Wo${cmp(sets, strSetsOf(prevW))}</span></div><div class="stat"><b>${fmtVol(vol).replace(' kg', '')}</b><span>Volumen${vol >= 10000 ? '' : ' kg'}<br>Ø ${fmtVol(vol / weeks)}/Wo${cmp(vol, prevW.reduce((a, w) => a + woVol(w), 0))}</span></div></div>
     ${prevW.length ? `<div class="tiny muted" style="margin:-4px 2px 10px">▲▼ Vergleich mit ${fmtDM(pFrom)}–${fmtDM(from - DAY / 2)}${firstW >= pFrom + DAY ? ` (Aufzeichnung ab ${fmtDM(firstW)}, daher nur bedingt vergleichbar)` : ''}</div>` : ''}
-    ${segChips([['muskel', '💪 Muskeln'], ['woche', '📅 Wochen'], ['geraet', '🏋️ Geräte'], ['kraft', '📈 Kraft'], ['kal', '🗓️ Kalender'], ['koerper', '⚖️ Körper']], ui.hView, 'hView')}`;
+    ${segChips([['muskel', '💪 Muskeln'], ['karte', '🧍 Muskelkarte'], ['woche', '📅 Wochen'], ['geraet', '🏋️ Geräte'], ['kraft', '📈 Kraft'], ['kal', '🗓️ Kalender'], ['koerper', '⚖️ Körper']], ui.hView, 'hView')}`;
 
   if (ui.hView === 'muskel') h += histMuscles(inR, weeks, days, prevW) + histBalance(inR);
   else if (ui.hView === 'woche') h += histWeeks(inR, from, to);
   else if (ui.hView === 'kraft') h += histStrength(from, toEnd);
+  else if (ui.hView === 'karte') return h + histMap();
   else if (ui.hView === 'kal') h += histCalendar();
   else if (ui.hView === 'koerper') h += histBody(from, toEnd);
   else h += histDevices(inR);
@@ -1106,6 +1119,32 @@ function deltaHTML(cur, prev, pct) {
   return `<em class="dl ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmtN(Math.abs(d))}${pct ? ' %' : ''}</em>`;
 }
 
+/* Muskelkarte: die letzten 10 Trainings (unabhängig vom gewählten Zeitraum), Farbe = Sätze je Muskel im Verhältnis zum meisttrainierten */
+function histMap() {
+  const ws = [...S.workouts].sort((a, b) => a.start - b.start).slice(-10);
+  if (!ws.length) return `<div class="card"><h3 style="margin-bottom:6px">Muskelkarte</h3><div class="small muted">Noch keine Trainings aufgezeichnet.</div></div>`;
+  const tot = {}; STRENGTH_MUSCLES.forEach(m => tot[m] = 0);
+  const cols = ws.map(w => {
+    const main = {}, all = {}; STRENGTH_MUSCLES.forEach(m => all[m] = 0); let cardio = false;
+    w.entries.forEach(e => { const ex = exById(e.exId), n = entrySets(e); if (!n) return; if (isCardio(ex)) { cardio = true; return; }
+      main[ex.muscle] = true; addMuscleSets(all, ex, n); addMuscleSets(tot, ex, n); });
+    return { w, main, all, cardio };
+  });
+  const max = Math.max(...Object.values(tot)), lvl = m => !tot[m] ? 0 : tot[m] <= max / 3 ? 1 : tot[m] <= max * 2 / 3 ? 2 : 3;
+  const cnt = m => cols.filter(c => c.all[m]).length, none = STRENGTH_MUSCLES.filter(m => !tot[m]);
+  const n = ws.length, cell = (on, main) => `<i class="${main ? 'f' : on ? 's' : ''}"></i>`;
+  const svg = `<svg class="body map" viewBox="0 0 200 201" role="img" aria-label="Muskelkarte der letzten ${n} Trainings"><g class="bb">${BODY_BASE}</g>${MREG.map(([m, s]) => `<g class="m l${lvl(m)}" data-a="muscle" data-m="${esc(m)}">${s}</g>`).join('')}
+    <text x="50" y="199" text-anchor="middle">vorne</text><text x="150" y="199" text-anchor="middle">hinten</text></svg>`;
+  return `<div class="card"><h3>Muskelkarte</h3><div class="small muted" style="margin-bottom:8px">${n === 1 ? 'Dein letztes Training' : `Deine letzten ${n} Trainings`} · ${fmtDM(ws[0].start)}–${fmtDM(ws[n - 1].start)}</div>
+    ${svg}<div class="mleg"><span><i class="l0"></i>nicht</span><span><i class="l1"></i>wenig</span><span><i class="l2"></i>mittel</span><span><i class="l3"></i>viel</span></div>
+    <div class="small" style="margin-top:10px">${none.length ? `<b>Nicht trainiert:</b> ${none.map(m => muscleLink(m)).join(', ')}` : '✓ Alle Muskelgruppen wurden trainiert.'}</div></div>
+  <div class="card"><h3 style="margin-bottom:8px">Welches Training, welcher Muskel?</h3>
+    <div class="mgrid" style="grid-template-columns:minmax(76px,auto) repeat(${n},1fr) auto"><span></span>${cols.map(c => { const d = new Date(c.w.start); return `<button class="ch" data-a="woDetail" data-w="${c.w.id}" aria-label="${esc(c.w.name)}, ${fmtDate(c.w.start)}">${d.getDate()}.<br>${d.getMonth() + 1}.</button>`; }).join('')}<span></span>
+    ${[...STRENGTH_MUSCLES].sort((a, b) => tot[b] - tot[a]).map(m => `<span class="mn">${muscleLink(m)}</span>${cols.map(c => cell(c.all[m], c.main[m])).join('')}<span class="mt">${cnt(m)}×</span>`).join('')}
+    ${cols.some(c => c.cardio) ? `<span class="mn">Cardio</span>${cols.map(c => cell(c.cardio, c.cardio)).join('')}<span class="mt">${cols.filter(c => c.cardio).length}×</span>` : ''}</div>
+    <div class="tiny muted" style="margin-top:10px"><i class="mk f"></i> Hauptmuskel · <i class="mk s"></i> mittrainiert. Tippe auf ein Datum, um das Training zu öffnen. Die Farben der Karte richten sich nach den Sätzen, verglichen mit deinem meisttrainierten Muskel; mittrainierte Muskeln zählen als halber Satz.</div></div>`;
+}
+
 /* Balance-Check: Sätze gegenüberstellen (Faustregel: keine Seite deutlich über der anderen) */
 function pushPull(ex) {
   if (ex.id === 'reverse_fly') return 'b';
@@ -1260,7 +1299,7 @@ function utilBestHTML() {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
