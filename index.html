@@ -132,6 +132,20 @@ svg.body text{font-size:8px;fill:var(--tx3)}
 /* workout */
 #wo{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column}
 .wohead{padding:calc(var(--st) + 8px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.dl{font-style:normal;font-weight:650;font-size:12px;color:var(--tx3);white-space:nowrap}
+.dl.up{color:var(--ok)} .dl.down{color:var(--bad)}
+.balbar{position:relative;height:10px;border-radius:9px;background:var(--tx3);overflow:hidden;margin:5px 0}
+.balbar i{display:block;height:100%;background:var(--acc)}
+.balbar u{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--bg2)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr) 1.2fr;gap:4px;text-align:center;align-items:center}
+.ch{font-size:11px;color:var(--tx2);text-align:center}
+.cd{height:36px;display:flex;align-items:center;justify-content:center;border-radius:10px;font-size:14px;color:var(--tx2)}
+.cd.off{opacity:.35} .cd.on{background:var(--acc);color:#fff;font-weight:700} .cd.td{box-shadow:inset 0 0 0 2px var(--tx2)}
+.cd sup{font-size:9px;margin-left:1px}
+.cg{font-size:12px;color:var(--tx2)} .cg.ok{color:var(--ok);font-weight:700}
+.uheat{display:grid;grid-template-columns:22px repeat(7,1fr);gap:3px;align-items:center}
+.uc{height:26px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-size:12px;font-weight:600}
+.uc.none{color:var(--tx3);background:var(--bg3);font-weight:400}
 .exnote{display:block;width:100%;text-align:left;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bg3);color:var(--tx);font-size:14px;line-height:1.4}
 .exnote span{display:block}
 .exnote .nt{white-space:pre-line;overflow-wrap:anywhere}
@@ -513,7 +527,7 @@ const TEMPLATES = {
 
 /* ============ State ============ */
 function freshState() {
-  return { version: 3, exercises: DEFAULT_EX.map(e => ({...e})), plans: [], activePlanId: null, workouts: [], current: null, notes: {},
+  return { version: 3, exercises: DEFAULT_EX.map(e => ({...e})), plans: [], activePlanId: null, workouts: [], current: null, notes: {}, body: [],
            settings: { rest: 120, sound: true } };
 }
 function migrate(d) {
@@ -547,6 +561,7 @@ function migrate(d) {
   });
   d.settings = Object.assign({ rest: 120, sound: true }, d.settings);
   if (!d.notes || typeof d.notes !== 'object') d.notes = {};
+  if (!Array.isArray(d.body)) d.body = [];
   return d;
 }
 function load() {
@@ -633,6 +648,8 @@ function render() {
   const v = $('#view');
   const views = { train: vTrain, plans: vPlans, ex: vEx, hist: vHist, util: vUtil, more: vMore };
   v.innerHTML = views[ui.tab]();
+  // gewählten Knopf in scrollbaren Leisten sichtbar halten
+  v.querySelectorAll('.chips .chip.on').forEach(c => { const p = c.parentElement, a = c.getBoundingClientRect(), b = p.getBoundingClientRect(); if (a.right > b.right) p.scrollLeft = a.left - b.left - (b.width - a.width) / 2; });
   renderWorkout();
   if (ui.tab === 'more') updateImgStatus();
 }
@@ -668,7 +685,7 @@ function vTrain() {
   const ws = weekStart();
   const thisWeek = S.workouts.filter(w => w.start >= ws).length;
   let h = `<div class="top"><div><div class="muted small">${new Date().toLocaleDateString('de-DE',{weekday:'long', day:'numeric', month:'long'})}</div><h1>Training</h1></div>
-    <span class="pill acc">${thisWeek}× diese Woche</span></div>`;
+    <span class="pill acc">${thisWeek}/${weekGoal()} diese Woche</span></div>`;
   if (S.current) {
     h += S.current.edit
       ? `<div class="card hero"><h3>Training wird bearbeitet</h3><div class="muted small" style="margin:4px 0 12px">${esc(S.current.name)} vom ${fmtDate(S.current.start)}</div>
@@ -802,7 +819,7 @@ function vEx() {
 function chartSVG(points, label) {
   if (points.length < 2) return `<div class="empty small">Mindestens 2 Trainings nötig für den Verlauf.</div>`;
   const W = 340, H = 150, P = 28;
-  const ys = points.map(p => p.y), min = Math.min(...ys), max = Math.max(...ys), span = (max - min) || 1;
+  const ys = points.map(p => p.y), min = Math.min(...ys), max = Math.max(...ys), span = (max - min) || 1, lb = v => span < 10 ? fmtN(Math.round(v * 10) / 10) : Math.round(v);
   const x = i => P + i * (W - P - 10) / (points.length - 1);
   const y = v => H - 22 - (v - min) / span * (H - 40);
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join('');
@@ -811,8 +828,8 @@ function chartSVG(points, label) {
     <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff6a3d" stop-opacity=".35"/><stop offset="1" stop-color="#ff6a3d" stop-opacity="0"/></linearGradient></defs>
     <line x1="${P}" x2="${W-10}" y1="${y(max)}" y2="${y(max)}" style="stroke:var(--line)" stroke-dasharray="3 4"/>
     <line x1="${P}" x2="${W-10}" y1="${y(min)}" y2="${y(min)}" style="stroke:var(--line)" stroke-dasharray="3 4"/>
-    <text x="2" y="${y(max)+4}" style="fill:var(--tx2)" font-size="10">${Math.round(max)}</text>
-    <text x="2" y="${y(min)+4}" style="fill:var(--tx2)" font-size="10">${Math.round(min)}</text>
+    <text x="2" y="${y(max)+4}" style="fill:var(--tx2)" font-size="10">${lb(max)}</text>
+    <text x="2" y="${y(min)+4}" style="fill:var(--tx2)" font-size="10">${lb(min)}</text>
     <path d="${area}" fill="url(#g)"/><path d="${d}" fill="none" stroke="#ff6a3d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
     ${points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.y)}" r="3" fill="#ff6a3d"/>`).join('')}
     <text x="${P}" y="${H-5}" style="fill:var(--tx3)" font-size="10">${new Date(points[0].t).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</text>
@@ -891,26 +908,36 @@ function vHist() {
   const toEnd = to + DAY, days = Math.round((toEnd - from) / DAY), weeks = Math.max(1, days / 7);
   const inR = S.workouts.filter(w => w.start >= from && w.start < toEnd);
   const vol = inR.reduce((a, w) => a + woVol(w), 0);
-  const sets = inR.reduce((a, w) => a + w.entries.reduce((b, e) => b + (isCardio(exById(e.exId)) ? 0 : entrySets(e)), 0), 0);
+  const sets = strSetsOf(inR);
+  // Voriger, gleich langer Zeitraum für den Vergleich
+  const pd = new Date(from); pd.setDate(pd.getDate() - days);
+  const pFrom = pd.getTime(), prevW = ui.hPreset === 'ALL' ? [] : S.workouts.filter(w => w.start >= pFrom && w.start < from);
+  const firstW = S.workouts.length ? Math.min(...S.workouts.map(w => w.start)) : 0;
+  const cmp = (c, p) => prevW.length && p ? '<br>' + deltaHTML(c, p, true) : '';
 
   let h = `<div class="top"><h1>Verlauf</h1></div>
     <div class="card" style="padding:12px 14px 4px">
       <div class="row" style="gap:8px;margin-bottom:10px"><label class="grow small muted">von<input type="date" data-f="hFrom" value="${ui.hFrom}" max="${ui.hTo}"></label><label class="grow small muted">bis<input type="date" data-f="hTo" value="${ui.hTo}" min="${ui.hFrom}"></label></div>
       ${segChips(H_PRESETS.map(p => [p[0], p[1]]), ui.hPreset, 'hPreset')}</div>
-    <div class="stats"><div class="stat"><b>${inR.length}</b><span>Trainings<br>Ø ${fmtN(Math.round(inR.length / weeks * 10) / 10)}/Wo</span></div><div class="stat"><b>${sets}</b><span>Sätze<br>Ø ${fmtN(Math.round(sets / weeks * 10) / 10)}/Wo</span></div><div class="stat"><b>${fmtVol(vol).replace(' kg', '')}</b><span>Volumen${vol >= 10000 ? '' : ' kg'}<br>${fmtDM(from)}–${fmtDM(to)}</span></div></div>
-    ${segChips([['muskel', '💪 Muskeln'], ['woche', '📅 Wochen'], ['geraet', '🏋️ Geräte']], ui.hView, 'hView')}`;
+    <div class="stats"><div class="stat"><b>${inR.length}</b><span>Trainings<br>Ø ${fmtN(Math.round(inR.length / weeks * 10) / 10)}/Wo${cmp(inR.length, prevW.length)}</span></div><div class="stat"><b>${sets}</b><span>Sätze<br>Ø ${fmtN(Math.round(sets / weeks * 10) / 10)}/Wo${cmp(sets, strSetsOf(prevW))}</span></div><div class="stat"><b>${fmtVol(vol).replace(' kg', '')}</b><span>Volumen${vol >= 10000 ? '' : ' kg'}<br>Ø ${fmtVol(vol / weeks)}/Wo${cmp(vol, prevW.reduce((a, w) => a + woVol(w), 0))}</span></div></div>
+    ${prevW.length ? `<div class="tiny muted" style="margin:-4px 2px 10px">▲▼ Vergleich mit ${fmtDM(pFrom)}–${fmtDM(from - DAY / 2)}${firstW >= pFrom + DAY ? ` (Aufzeichnung ab ${fmtDM(firstW)}, daher nur bedingt vergleichbar)` : ''}</div>` : ''}
+    ${segChips([['muskel', '💪 Muskeln'], ['woche', '📅 Wochen'], ['geraet', '🏋️ Geräte'], ['kraft', '📈 Kraft'], ['kal', '🗓️ Kalender'], ['koerper', '⚖️ Körper']], ui.hView, 'hView')}`;
 
-  if (ui.hView === 'muskel') h += histMuscles(inR, weeks, days);
+  if (ui.hView === 'muskel') h += histMuscles(inR, weeks, days, prevW) + histBalance(inR);
   else if (ui.hView === 'woche') h += histWeeks(inR, from, to);
+  else if (ui.hView === 'kraft') h += histStrength(from, toEnd);
+  else if (ui.hView === 'kal') h += histCalendar();
+  else if (ui.hView === 'koerper') h += histBody(from, toEnd);
   else h += histDevices(inR);
 
   const used = [...new Set(S.workouts.flatMap(w => w.entries.map(e => e.exId)))];
-  if (used.length) {
+  if (used.length && (ui.hView === 'kraft' || ui.hView === 'koerper')) {
     if (!used.includes(ui.statEx)) ui.statEx = used[0];
     h += `<div class="card"><div class="row between" style="margin-bottom:8px"><h3>Entwicklung</h3><span class="tiny muted">im Zeitraum</span></div>
       <select data-f="statEx" style="margin-bottom:10px">${used.map(id => `<option value="${id}" ${id === ui.statEx ? 'selected' : ''}>${esc(exById(id).name)}</option>`).join('')}</select>
       ${chartSVG(exHistory(ui.statEx).filter(x => x.t >= from && x.t < toEnd).map(x => ({ t: x.t, y: x.e1 })), isCardio(exById(ui.statEx)) ? 'höchste Stufe' : 'geschätztes 1RM (kg)')}</div>`;
   }
+  if (ui.hView === 'kraft' || ui.hView === 'koerper') return h;
   h += `<h2>Trainings <span class="small muted" style="font-weight:500">${fmtDM(from)}–${fmtDM(to)}</span></h2>`;
   if (!inR.length) h += `<div class="card empty">${S.workouts.length ? 'Keine Trainings in diesem Zeitraum.' : 'Noch keine Trainings aufgezeichnet.'}</div>`;
   else h += `<div class="card list" style="padding:2px 14px">` + [...inR].reverse().map(w => {
@@ -920,7 +947,9 @@ function vHist() {
   }).join('') + `</div>`;
   return h;
 }
-function histMuscles(inR, weeks, days) {
+function histMuscles(inR, weeks, days, prevW = []) {
+  const pm = {}; STRENGTH_MUSCLES.forEach(m => pm[m] = 0);
+  prevW.forEach(w => w.entries.forEach(e => { const ex = exById(e.exId); if (!isCardio(ex)) addMuscleSets(pm, ex, entrySets(e)); }));
   const ms = {}; STRENGTH_MUSCLES.forEach(m => ms[m] = 0);
   let carMin = 0;
   inR.forEach(w => w.entries.forEach(e => { const ex = exById(e.exId);
@@ -933,7 +962,7 @@ function histMuscles(inR, weeks, days) {
     ${segChips([['std', 'Standard'], ['viel', 'Meiste zuerst'], ['wenig', 'Wenigste zuerst']], ui.hMusSort || 'std', 'hMusSort')}`;
   order.forEach(m => {
     const v = avg(m);
-    h += `<div style="margin:9px 0"><div class="row between small"><span>${muscleLink(m)}</span><span class="muted">${fmtN(Math.round(ms[m] * 10) / 10)} Sätze${days > 7 ? ` · Ø ${fmtN(Math.round(v * 10) / 10)}/Wo` : ''}</span></div>
+    h += `<div style="margin:9px 0"><div class="row between small"><span>${muscleLink(m)}</span><span class="muted">${fmtN(Math.round(ms[m] * 10) / 10)} Sätze${days > 7 ? ` · Ø ${fmtN(Math.round(v * 10) / 10)}/Wo` : ''}${prevW.length ? ' ' + deltaHTML(ms[m], pm[m]) : ''}</span></div>
       <div class="bar"><div class="zone" style="left:${10 / maxS * 100}%;width:${10 / maxS * 100}%"></div><i style="width:${Math.min(100, v / maxS * 100)}%;${v >= 10 && v <= 20 ? 'background:var(--ok)' : ''}"></i></div></div>`;
   });
   const none = STRENGTH_MUSCLES.filter(m => !ms[m]);
@@ -1067,8 +1096,171 @@ function muscleHTML(m, w) {
     <button class="btn sec block" data-a="closeSheet">Schließen</button>`;
 }
 
+/* ---------- Auswertung: Vergleich, Balance, Kraft, Kalender, Körper ---------- */
+const strSetsOf = ws => ws.reduce((a, w) => a + w.entries.reduce((b, e) => b + (isCardio(exById(e.exId)) ? 0 : entrySets(e)), 0), 0);
+const r1 = v => fmtN(Math.round(v * 10) / 10);
+/* Pfeil gegenüber dem vorigen Zeitraum; pct = Prozent statt Differenz */
+function deltaHTML(cur, prev, pct) {
+  const d = pct ? Math.round((cur - prev) / prev * 100) : Math.round((cur - prev) * 10) / 10;
+  if (!d) return `<em class="dl">＝</em>`;
+  return `<em class="dl ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmtN(Math.abs(d))}${pct ? ' %' : ''}</em>`;
+}
+
+/* Balance-Check: Sätze gegenüberstellen (Faustregel: keine Seite deutlich über der anderen) */
+function pushPull(ex) {
+  if (ex.id === 'reverse_fly') return 'b';
+  if (/^seitheben/.test(ex.id)) return null;
+  return ['Brust', 'Schultern', 'Trizeps'].includes(ex.muscle) ? 'a' : ['Rücken', 'Bizeps'].includes(ex.muscle) ? 'b' : null;
+}
+function histBalance(inR) {
+  const pp = { a: 0, b: 0 }, ms = {}; STRENGTH_MUSCLES.forEach(m => ms[m] = 0);
+  inR.forEach(w => w.entries.forEach(e => { const ex = exById(e.exId); if (isCardio(ex)) return;
+    const s = pushPull(ex); if (s) pp[s] += entrySets(e);
+    if (ex.id !== 'adduktor' && ex.id !== 'abduktor') addMuscleSets(ms, ex, entrySets(e)); }));
+  const rows = [
+    ['Drücken', 'Ziehen', pp.a, pp.b, 40, 'Brust, Schultern, Trizeps gegen Rücken, Bizeps'],
+    ['Beine vorne', 'Beine hinten', ms['Quadrizeps'], ms['Beinbeuger'] + ms['Gesäß'], 35, 'Quadrizeps gegen Beinbeuger und Gesäß'],
+    ['Bauch', 'Unterer Rücken', ms['Bauch'], ms['Unterer Rücken'], 35, ''],
+  ];
+  return `<div class="card"><h3 style="margin-bottom:4px">Balance-Check</h3>` + rows.map(([la, lb, a, b, min, sub]) => {
+    const sum = a + b, p = sum ? a / sum * 100 : 50, ok = p >= min && p <= 100 - min;
+    const msg = sum < 6 ? 'Noch zu wenig Sätze für eine Aussage.' : ok ? '✓ ausgeglichen' : `Mehr ${a < b ? la : lb}: es fehlen etwa ${fmtN(Math.round(Math.abs(a - b)))} Sätze zum Ausgleich.`;
+    return `<div style="margin:12px 0"><div class="row between small"><span>${la} <b>${r1(a)}</b></span><span><b>${r1(b)}</b> ${lb}</span></div>
+      <div class="balbar"><i style="width:${p}%"></i><u></u></div>
+      <div class="tiny" style="color:${sum < 6 ? 'var(--tx3)' : ok ? 'var(--ok)' : 'var(--acc)'}">${msg}${sub ? ` <span class="muted">${sub}</span>` : ''}</div></div>`;
+  }).join('') + `</div>`;
+}
+
+/* Stillstand: Zahl der Einheiten seit der letzten Verbesserung des geschätzten Maximalgewichts (> 0,5 %) */
+function stallInfo(hist) {
+  let best = 0, at = 0;
+  hist.forEach((x, i) => { if (x.e1 > best * 1.005) { best = x.e1; at = i; } });
+  const last3 = hist.slice(-3).reduce((a, x) => a + x.e1, 0) / Math.min(3, hist.length);
+  return { since: hist.length - 1 - at, best, falling: last3 < best * 0.93 };
+}
+function histStrength(from, toEnd) {
+  const ids = [...new Set(S.workouts.flatMap(w => w.entries.map(e => e.exId)))];
+  const data = ids.map(id => ({ ex: exById(id), hist: exHistory(id) })).filter(x => x.hist.length);
+  const stall = data.filter(x => !isCardio(x.ex) && x.hist.length >= 4 && x.hist[x.hist.length - 1].t > Date.now() - 60 * DAY)
+    .map(x => ({ ...x, st: stallInfo(x.hist) })).filter(x => x.st.best > 0 && x.st.since >= 3).sort((a, b) => b.st.since - a.st.since);
+  let h = `<div class="card"><h3 style="margin-bottom:6px">Stillstand</h3>`;
+  if (!stall.length) h += `<div class="small muted">Kein Stillstand erkannt. Geprüft werden Übungen mit mindestens 4 Einheiten; gemeldet wird, wenn du dich 3-mal in Folge nicht gesteigert hast.</div>`;
+  else h += `<div class="list">` + stall.map(({ ex, st }) => {
+    const alt = S.exercises.filter(e => e.hn && !e.legacy && e.id !== ex.id && e.muscle === ex.muscle).slice(0, 2).map(e => e.name);
+    const tip = st.falling ? 'Deine Leistung fällt ab: eine Woche mit etwa 10 % weniger Gewicht oder weniger Sätzen einplanen.'
+      : st.since >= 5 && alt.length ? `Zeit für einen neuen Reiz, z. B. ${alt.join(' oder ')}.` : 'Gewicht halten und eine Wiederholung mehr anpeilen, sonst eine leichtere Woche einlegen.';
+    return `<div class="item" data-a="exDetail" data-x="${ex.id}"><div class="grow"><div>${esc(ex.name)}</div><div class="small muted">Seit <b>${st.since} Einheiten</b> nicht gesteigert. ${esc(tip)}</div></div><span class="chev">›</span></div>`;
+  }).join('') + `</div>`;
+  h += `</div><div class="card"><div class="row between" style="margin-bottom:4px"><h3>Bestleistungen</h3><span class="tiny muted">rechts: Trend im Zeitraum</span></div>`;
+  if (!data.length) return h + `<div class="small muted">Noch keine Trainings aufgezeichnet.</div></div>`;
+  h += `<div class="list">` + data.map(x => ({ ...x, rec: x.hist.reduce((b, y) => y.e1 > b.e1 ? y : b, x.hist[0]) })).sort((a, b) => b.rec.t - a.rec.t).map(({ ex, hist, rec }) => {
+    const c = isCardio(ex), inP = hist.filter(y => y.t >= from && y.t < toEnd), isNew = hist.length > 1 && rec.t >= from && rec.t < toEnd;
+    const top = c ? null : hist.flatMap(y => y.sets).reduce((b, s) => (s.w || 0) > (b.w || 0) || ((s.w || 0) === (b.w || 0) && (s.r || 0) > (b.r || 0)) ? s : b);
+    const txt = c ? `Höchste Stufe <b>${fmtN(rec.e1)}</b>` : `Max. geschätzt <b>${r1(rec.e1)} kg</b> · schwerster Satz ${fmtN(top.w)} kg × ${top.r}`;
+    const f = inP[0], l = inP[inP.length - 1];
+    return `<div class="item" data-a="exDetail" data-x="${ex.id}"><div class="grow"><div>${isNew ? '⭐ ' : ''}${esc(ex.name)}</div><div class="small muted">${txt} · ${fmtDate(rec.t)}</div></div>
+      ${inP.length > 1 && f.e1 > 0 ? deltaHTML(l.e1, f.e1, !c) : ''}<span class="chev">›</span></div>`;
+  }).join('') + `</div><div class="tiny muted" style="margin-top:8px">⭐ = Bestwert im gewählten Zeitraum. Das geschätzte Maximalgewicht (1RM) macht Sätze mit verschiedenen Wiederholungen vergleichbar.</div></div>`;
+  return h;
+}
+
+/* Trainingskalender mit Wochenziel (unabhängig vom gewählten Zeitraum) */
+const weekGoal = () => S.settings.weekGoal || 3;
+const woDays = () => { const m = {}; S.workouts.forEach(w => { const k = isoD(w.start); m[k] = (m[k] || 0) + 1; }); return m; };
+function weekCount(map, mon) { let n = 0; for (let i = 0; i < 7; i++) n += map[isoD(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i))] || 0; return n; }
+function goalStreak(map) {
+  const t = new Date(), mon = i => new Date(t.getFullYear(), t.getMonth(), t.getDate() - (t.getDay() + 6) % 7 - 7 * i);
+  let n = weekCount(map, mon(0)) >= weekGoal() ? 1 : 0;   // die laufende Woche zählt erst, wenn das Ziel erreicht ist
+  for (let i = 1; i < 520 && weekCount(map, mon(i)) >= weekGoal(); i++) n++;
+  return n;
+}
+function histCalendar() {
+  const now = new Date(), off = ui.calM || 0, m = new Date(now.getFullYear(), now.getMonth() + off, 1), y = m.getFullYear(), mo = m.getMonth();
+  const lead = (m.getDay() + 6) % 7, rows = Math.ceil((lead + new Date(y, mo + 1, 0).getDate()) / 7), map = woDays(), g = weekGoal(), today = isoD(now), st = goalStreak(map);
+  const inM = S.workouts.filter(w => { const d = new Date(w.start); return d.getFullYear() === y && d.getMonth() === mo; }).length;
+  let h = `<div class="card"><div class="row between" style="margin-bottom:10px"><button class="iconbtn" data-a="calNav" data-k="-1" aria-label="Voriger Monat">‹</button><h3>${m.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h3>
+    <button class="iconbtn" data-a="calNav" data-k="1" aria-label="Nächster Monat" ${off >= 0 ? 'disabled style="opacity:.3"' : ''}>›</button></div>
+    <div class="cal">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So', 'Ziel'].map(x => `<span class="ch">${x}</span>`).join('')}`;
+  for (let r = 0; r < rows; r++) {
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(y, mo, 1 - lead + r * 7 + i), k = isoD(d), n = map[k] || 0, cls = `cd${d.getMonth() !== mo ? ' off' : ''}${n ? ' on' : ''}${k === today ? ' td' : ''}`;
+      h += n ? `<button class="${cls}" data-a="calDay" data-k="${k}">${d.getDate()}${n > 1 ? `<sup>${n}</sup>` : ''}</button>` : `<span class="${cls}">${d.getDate()}</span>`;
+    }
+    const mon = new Date(y, mo, 1 - lead + r * 7), n = weekCount(map, mon);
+    h += `<span class="cg ${n >= g ? 'ok' : ''}">${mon > now ? '' : n >= g ? `✓ ${n}` : `${n}/${g}`}</span>`;
+  }
+  return h + `</div><div class="small muted" style="margin-top:10px">${inM} Training${inM === 1 ? '' : 's'} in diesem Monat${st ? ` · 🔥 ${st} Woche${st === 1 ? '' : 'n'} in Folge Ziel erreicht` : ''}</div>
+    <div class="row between" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><span>Wochenziel</span><span class="row" style="gap:10px"><button class="iconbtn" data-a="goal" data-k="-1" aria-label="Weniger">−</button><b>${g}×</b><button class="iconbtn" data-a="goal" data-k="1" aria-label="Mehr">+</button></span></div></div>`;
+}
+
+/* Körpergewicht und Maße: S.body = [{ d:'YYYY-MM-DD', kg, waist, chest, arm, leg }], nach Datum sortiert */
+const BODY_F = [['kg', 'Gewicht', 'kg', 20, 400], ['waist', 'Bauch', 'cm', 30, 250], ['chest', 'Brust', 'cm', 30, 250], ['arm', 'Oberarm', 'cm', 10, 100], ['leg', 'Oberschenkel', 'cm', 20, 150]];
+function histBody(from, toEnd) {
+  const f = BODY_F.find(x => x[0] === ui.hBody) || BODY_F[0], all = S.body.filter(b => b[f[0]] != null), pts = all.filter(b => { const t = parseD(b.d); return t >= from && t < toEnd; });
+  const last = all[all.length - 1], d = pts.length > 1 ? pts[pts.length - 1][f[0]] - pts[0][f[0]] : null;
+  let h = `<div class="card"><div class="row between" style="margin-bottom:8px"><h3>Körperwerte</h3><button class="btn sm" data-a="bodyNew">+ Eintragen</button></div>
+    ${segChips(BODY_F.map(x => [x[0], x[1]]), f[0], 'hBody')}
+    ${last ? `<div class="small" style="margin-bottom:8px">Zuletzt <b>${fmtN(last[f[0]])} ${f[2]}</b> <span class="muted">am ${fmtDate(parseD(last.d))}${d != null ? ` · ${d > 0 ? '+' : ''}${r1(d)} ${f[2]} im Zeitraum` : ''}</span></div>` : ''}
+    ${pts.length > 1 ? chartSVG(pts.map(b => ({ t: parseD(b.d), y: b[f[0]] })), `${f[1]} (${f[2]})`) : `<div class="empty small">Ab 2 Einträgen im Zeitraum siehst du hier den Verlauf.</div>`}</div>`;
+  if (S.body.length) h += `<div class="card list" style="padding:2px 14px">` + [...S.body].reverse().slice(0, 20).map(b => `<div class="item" data-a="bodyEdit" data-k="${b.d}"><div class="grow"><div>${fmtDate(parseD(b.d))}</div>
+    <div class="small muted">${BODY_F.filter(x => b[x[0]] != null).map(x => `${x[1]} ${fmtN(b[x[0]])} ${x[2]}`).join(' · ')}</div></div><span class="chev">›</span></div>`).join('') + `</div>`;
+  return h;
+}
+function bodyFormHTML(k) {
+  const b = S.body.find(x => x.d === k) || {};
+  return `<h2 style="margin-top:6px">Körperwerte</h2><div class="field"><label>Datum</label><input type="date" id="b_d" value="${k || isoD(Date.now())}" max="${isoD(Date.now())}"></div>
+    ${BODY_F.map(x => `<div class="field"><label>${x[1]} (${x[2]})</label><input id="b_${x[0]}" inputmode="decimal" autocomplete="off" value="${b[x[0]] != null ? fmtN(b[x[0]]) : ''}" placeholder="optional"></div>`).join('')}
+    <button class="btn block" data-a="bodySave" data-k="${k || ''}">Speichern</button>${k ? `<button class="btn danger block" data-a="bodyDel" data-k="${k}" style="margin-top:10px">Eintrag löschen</button>` : ''}`;
+}
+function saveBody(oldK) {
+  const d = $('#b_d').value; if (!d || d > isoD(Date.now())) return toast('Bitte ein gültiges Datum wählen');
+  const v = {};
+  for (const [k, l, u, lo, hi] of BODY_F) {
+    const raw = $('#b_' + k).value.trim(); if (!raw) continue;
+    const n = Number(raw.replace(',', '.')); if (!(n >= lo && n <= hi)) return toast(`${l}: bitte ${lo}–${hi} ${u} eingeben`);
+    v[k] = n;
+  }
+  if (!Object.keys(v).length) return toast('Bitte mindestens einen Wert eingeben');
+  // Neuer Eintrag ergänzt einen vorhandenen am selben Tag; beim Bearbeiten wird ersetzt
+  const same = d !== oldK && S.body.find(b => b.d === d);
+  S.body = S.body.filter(b => b.d !== d && b.d !== oldK);
+  S.body.push({ ...(same || {}), d, ...v }); S.body.sort((a, b) => a.d < b.d ? -1 : 1);
+  save(); closeSheet(); render(); toast('Gespeichert');
+}
+
+/* ---------- Studio: beste Trainingszeit (letzte 8 Wochen) ---------- */
+const WD = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const U_WIN = [['all', 'Ganzer Tag', 6, 22], ['am', '6–12 Uhr', 6, 12], ['pm', '12–17 Uhr', 12, 17], ['eve', '17–22 Uhr', 17, 22]];
+function utilBest() {
+  const min = kShift(dKey(new Date()), -56), raw = WD.map(() => Array.from({ length: U_NH }, () => [])), keys = uKeys().filter(k => k >= min);
+  keys.forEach(k => { const d = uDay(k), wd = (kDate(k).getDay() + 6) % 7; d.hours.forEach((v, i) => { if (v != null) raw[wd][i].push(v); }); });
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const cell = raw.map(r => r.map(c => c.length >= 2 ? mean(c) : null));   // erst ab 2 Messungen aussagekräftig
+  const win = U_WIN.find(x => x[0] === ui.uWin) || U_WIN[0], hs = []; for (let x = win[2]; x < win[3]; x++) hs.push(x - U_H0);
+  const hAvg = {}; hs.forEach(i => { const v = mean(cell.map(r => r[i]).filter(x => x != null)); if (v != null) hAvg[i] = v; });
+  const okH = Object.keys(hAvg), base = mean(Object.values(hAvg));
+  // Tage vergleichen, ohne dass fehlende (oft volle) Abendstunden einen Tag leerer aussehen lassen: Abweichung vom Stundenmittel
+  const days = cell.map((r, wd) => { const xs = okH.filter(i => r[i] != null); return xs.length >= Math.max(1, okH.length * 0.6) ? { wd, v: base + mean(xs.map(i => r[i] - hAvg[i])) } : null; }).filter(Boolean).sort((a, b) => a.v - b.v);
+  const combos = cell.flatMap((r, wd) => hs.filter(i => r[i] != null).map(i => ({ wd, i, v: r[i] }))).sort((a, b) => a.v - b.v);
+  const hours = okH.map(i => ({ i: +i, v: hAvg[i] })).sort((a, b) => a.v - b.v);
+  return { cell, raw, win, hs, days, combos, hours, n: keys.length };
+}
+function utilBestHTML() {
+  const b = utilBest(), hr = i => `${i + U_H0}–${i + U_H0 + 1} Uhr`, pc = v => Math.round(v) + ' %';
+  let h = `<div class="card"><h3 style="margin-bottom:8px">Beste Trainingszeit</h3>${segChips(U_WIN.map(x => [x[0], x[1]]), b.win[0], 'uWin')}`;
+  if (b.days.length < 2 || !b.combos.length) return h + `<div class="small muted">Dafür fehlen noch Daten. Nötig sind mindestens 2 Wochen Auslastung in diesem Zeitfenster.</div></div>`;
+  const d0 = b.days[0], dn = b.days[b.days.length - 1], own = b.combos.find(c => c.wd === d0.wd);
+  h += `<div class="stats" style="grid-template-columns:1fr 1fr;margin-bottom:10px"><div class="stat"><b style="font-size:18px">${WD[d0.wd]}</b><span>Leerster Tag · Ø ${pc(d0.v)}</span></div><div class="stat"><b style="font-size:18px">${hr(b.hours[0].i)}</b><span>Leerste Uhrzeit · Ø ${pc(b.hours[0].v)}</span></div></div>
+    <div class="small" style="margin-bottom:10px">${own ? `Am ${WD[d0.wd]} ist es <b>${hr(own.i)}</b> am leersten (Ø ${pc(own.v)}). ` : ''}Am vollsten ist es am ${WD[dn.wd]} (Ø ${pc(dn.v)}).${b.days.length < 7 ? ` <span class="muted">Noch zu wenig Daten für: ${WD.filter((_, i) => !b.days.some(d => d.wd === i)).join(", ")}.</span>` : ""}</div>
+    <div class="small muted" style="margin-bottom:12px">Die 3 leersten Zeiten: ${b.combos.slice(0, 3).map(c => `${WD[c.wd].slice(0, 2)} ${hr(c.i)} (${pc(c.v)})`).join(' · ')}</div>
+    <div class="uheat"><span></span>${WD.map(d => `<span class="ch">${d.slice(0, 2)}</span>`).join('')}${b.hs.map(i => `<span class="ch">${i + U_H0}</span>` + WD.map((_, wd) => { const v = b.cell[wd][i];
+      return v == null ? `<span class="uc none">–</span>` : `<span class="uc" style="background:color-mix(in srgb,${uColor(v)} 38%,var(--bg3))">${Math.round(v)}</span>`; }).join('')).join('')}</div>
+    <div class="tiny muted" style="margin-top:8px">Durchschnitt in % je Wochentag und Stunde aus den letzten 8 Wochen (${b.n} Tage). „–“ = weniger als 2 Messungen. Feiertage und Ferien können die Werte verschieben.</div>`;
+  return h + `</div>`;
+}
+
 /* ---------- Mehr ---------- */
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1475,6 +1667,16 @@ const A = {
   exDetail: el => openSheet(exDetailHTML(el.dataset.x)),
   hPreset: el => { setHPreset(el.dataset.k); render(); },
   hView: el => { ui.hView = el.dataset.k; render(); },
+  hBody: el => { ui.hBody = el.dataset.k; render(); },
+  bodyNew: () => openSheet(bodyFormHTML('')),
+  bodyEdit: el => openSheet(bodyFormHTML(el.dataset.k)),
+  bodySave: el => saveBody(el.dataset.k),
+  bodyDel: el => { if (!confirm('Eintrag löschen?')) return; S.body = S.body.filter(b => b.d !== el.dataset.k); save(); closeSheet(); render(); },
+  calNav: el => { ui.calM = Math.min(0, (ui.calM || 0) + (+el.dataset.k)); render(); },
+  calDay: el => { const ws = S.workouts.filter(w => isoD(w.start) === el.dataset.k);
+    if (ws.length === 1) openSheet(woDetailHTML(ws[0].id)); else menu(ws.map(w => [esc(w.name), () => openSheet(woDetailHTML(w.id))])); },
+  goal: el => { S.settings.weekGoal = Math.max(1, Math.min(7, weekGoal() + (+el.dataset.k))); save(); render(); },
+  uWin: el => { ui.uWin = el.dataset.k; render(); },
   hMus: el => { ui.hMus = el.dataset.k; render(); },
   hMusSort: el => { ui.hMusSort = el.dataset.k; render(); },
   hDevF: el => { ui.hDevF = el.dataset.k; render(); },
@@ -1774,9 +1976,10 @@ function vUtil() {
         <div class="muted tiny">${pts.length} Messungen gespeichert</div></div>`;
     }
   }
+  h += utilBestHTML();
   const bytes = (localStorage.getItem(UKEY) || '').length;
   h += `<div class="muted small" style="text-align:center;margin-top:6px">${keys.length} Tag(e) gespeichert · ${(bytes / 1024).toFixed(1)} KB<br>
-    Werte werden automatisch alle 10 Min. (6–22 Uhr) über GitHub gesammelt und beim Öffnen nachgeladen.</div>`;
+    Die Stundenwerte werden mehrmals täglich über GitHub gesammelt und beim Öffnen nachgeladen; einzelne Abendstunden können fehlen.</div>`;
   return h;
 }
 
