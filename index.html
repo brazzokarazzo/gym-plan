@@ -1260,7 +1260,7 @@ function utilBestHTML() {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1283,7 +1283,8 @@ function vMore() {
   <div class="card"><h3 style="margin-bottom:6px">So funktioniert die Progression</h3>
     <div class="muted small">Jede Übung hat einen Wiederholungsbereich (z.&nbsp;B. 8–12) und ein RIR-Ziel. Schaffst du in allen Sätzen die obere Grenze, schlägt die App beim nächsten Training das Gewicht + Steigerung vor (Double Progression). Sonst: gleiches Gewicht, eine Wiederholung mehr. Liegst du deutlich unter dem Bereich, wird weniger Gewicht empfohlen. Die Kraftkurve nutzt das geschätzte 1RM (Epley, inkl. RIR).<br><br><b>Cardio</b> (Fahrrad, Crosstrainer, Laufband, Rudergerät) planst du mit Minuten und Stufe. Hast du die Zielminuten geschafft, schlägt die App beim nächsten Mal eine Stufe mehr vor.</div></div>
   <button class="btn danger block" data-a="reset">Alle Daten löschen</button>
-  <p class="tiny muted" style="text-align:center;margin-top:16px">Gym Plan · läuft komplett lokal · keine Konten, kein Server</p>`;
+  <p class="tiny muted" style="text-align:center;margin-top:16px">Gym Plan · läuft komplett lokal · keine Konten, kein Server</p>
+  <p class="small muted" style="text-align:center;margin-top:10px">made with <svg viewBox="0 0 24 24" width="16" height="16" role="img" aria-label="love" style="vertical-align:-3px;fill:#e5314b"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> in Weinsberg</p>`;
 }
 
 /* ============ Workout ============ */
