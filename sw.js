@@ -1,5 +1,5 @@
 // Offline-Cache: App-Dateien werden beim ersten Aufruf gespeichert.
-const CACHE = 'gymplan-v23';
+const CACHE = 'gymplan-v24';
 const IMG_CACHE = 'gymplan-img';   // GerÃ¤tefotos (bleibt bei Updates erhalten)
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 

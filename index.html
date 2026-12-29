@@ -132,6 +132,11 @@ svg.body text{font-size:8px;fill:var(--tx3)}
 /* workout */
 #wo{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column}
 .wohead{padding:calc(var(--st) + 8px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.exnote{display:block;width:100%;text-align:left;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bg3);color:var(--tx);font-size:14px;line-height:1.4}
+.exnote span{display:block}
+.exnote .nt{white-space:pre-line;overflow-wrap:anywhere}
+.exnote.empty{background:transparent;color:var(--tx2);padding:4px 0;font-size:13px}
+textarea{font:inherit;font-size:16px;color:var(--tx);background:var(--bg3);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;resize:vertical}
 .card.locker{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px}
 .card.locker span{font-weight:650}
 .card.locker input{width:110px;text-align:center;font-size:20px;font-weight:800;letter-spacing:2px;padding:6px 8px}
@@ -508,7 +513,7 @@ const TEMPLATES = {
 
 /* ============ State ============ */
 function freshState() {
-  return { version: 3, exercises: DEFAULT_EX.map(e => ({...e})), plans: [], activePlanId: null, workouts: [], current: null,
+  return { version: 3, exercises: DEFAULT_EX.map(e => ({...e})), plans: [], activePlanId: null, workouts: [], current: null, notes: {},
            settings: { rest: 120, sound: true } };
 }
 function migrate(d) {
@@ -541,6 +546,7 @@ function migrate(d) {
     else d.exercises.push({...def});
   });
   d.settings = Object.assign({ rest: 120, sound: true }, d.settings);
+  if (!d.notes || typeof d.notes !== 'object') d.notes = {};
   return d;
 }
 function load() {
@@ -631,6 +637,17 @@ function render() {
   if (ui.tab === 'more') updateImgStatus();
 }
 
+/* ---------- Backup-Erinnerung ---------- */
+const BACKUP_EVERY = 5;
+const unsaved = () => S.workouts.filter(w => (w.end || w.start) > (S.settings.lastBackup || 0)).length;
+function backupCard() {
+  const n = unsaved(); if (S.current || n < BACKUP_EVERY) return '';
+  const later = S.settings.backupLater || 0;
+  if (later && !S.workouts.some(w => (w.end || w.start) > later)) return '';   // „Später“: erst nach dem nächsten Training wieder
+  return `<div class="card"><h3>💾 ${n} Trainings nicht gesichert</h3><div class="muted small" style="margin:4px 0 12px">Deine Daten liegen nur auf diesem Gerät. Sichere sie z.&nbsp;B. in der Dateien-App.</div>
+    <div class="row" style="gap:8px"><button class="btn grow" data-a="export">Jetzt sichern</button><button class="btn sec" data-a="backupLater">Später</button></div></div>`;
+}
+
 /* ---------- Training ---------- */
 function nextDay(plan) {
   if (!plan || !plan.days.length) return null;
@@ -664,6 +681,7 @@ function vTrain() {
       <div class="muted small" style="margin-bottom:12px">${dayMeta(nd)}</div>
       <button class="btn block" data-a="start" data-p="${plan.id}" data-d="${nd.id}">▶︎ Training starten</button></div>`;
   }
+  h += backupCard();
   if (plan) {
     h += `<h2>${esc(plan.name)}</h2>`;
     if (!plan.days.length) h += `<div class="card empty">Dieser Plan hat noch keine Trainingstage.</div>`;
@@ -801,13 +819,29 @@ function chartSVG(points, label) {
     <text x="${W-10}" y="${H-5}" style="fill:var(--tx3)" font-size="10" text-anchor="end">${new Date(points[points.length-1].t).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</text>
     <text x="${W-10}" y="12" style="fill:var(--tx2)" font-size="10" text-anchor="end">${label}</text></svg>`;
 }
+/* Geräteeinstellungen und Notiz je Übung: S.notes[exId] = { seat, back, grip, note } */
+const NOTE_F = [['seat', 'Sitz'], ['back', 'Lehne'], ['grip', 'Griff']];
+function noteHTML(ex, from) {
+  const n = (S.notes || {})[ex.id], at = `data-a="editNote" data-x="${ex.id}" data-from="${from}"`;
+  if (!n) return `<button class="exnote empty" ${at}>＋ Einstellungen & Notiz</button>`;
+  const set = NOTE_F.filter(([k]) => n[k]).map(([k, l]) => `${l} <b>${esc(n[k])}</b>`).join(' · ');
+  return `<button class="exnote" ${at} aria-label="Einstellungen und Notiz bearbeiten">${set ? `<span>⚙️ ${set}</span>` : ''}${n.note ? `<span class="nt">📝 ${esc(n.note)}</span>` : ''}</button>`;
+}
+function noteFormHTML(id, from) {
+  const n = S.notes[id] || {};
+  return `<h2 style="margin-top:6px">Einstellungen & Notiz</h2><div class="muted small" style="margin-bottom:12px">${esc(exById(id).name)}</div>
+    <div class="row" style="gap:8px">${NOTE_F.map(([k, l]) => `<div class="field grow" style="min-width:0"><label>${l}</label><input id="n_${k}" maxlength="20" autocomplete="off" value="${esc(n[k] || '')}" placeholder="${k === 'grip' ? 'z. B. eng' : 'z. B. 4'}"></div>`).join('')}</div>
+    <div class="field"><label>Notiz</label><textarea id="n_note" rows="3" maxlength="300" placeholder="z. B. Schulterblätter zusammen, langsam ablassen">${esc(n.note || '')}</textarea></div>
+    <button class="btn block" data-a="saveNote" data-x="${id}" data-from="${from}">Speichern</button>`;
+}
 function exDetailHTML(id) {
   const e = exById(id), hist = exHistory(id), cardio = isCardio(e);
   const best = hist.reduce((b, x) => x.e1 > (b ? b.e1 : 0) ? x : b, null);
   let h = `<h2 style="margin-top:6px">${esc(e.name)}</h2><div class="muted small" style="margin-bottom:12px">${esc(e.muscle)}${e.sec && e.sec.length ? ' (+ ' + e.sec.join(', ') + ')' : ''} · ${esc(e.equip)}${cardio ? ' · Stufe + Minuten' : ' · Steigerung ' + fmtKg(e.inc)}${areaBadge(e) ? `<div style="margin-top:6px">${areaBadge(e)}</div>` : ''}</div>
     ${imgsFor(e).length ? `<img class="thumb" src="${esc(imgsFor(e)[0])}" alt="" data-a="photo" data-x="${e.id}" onerror="this.remove()">` : ''}
     <div class="imglinks">${imgsFor(e).length ? `<button data-a="photo" data-x="${e.id}">📷 Foto ansehen</button>` : ''}
-      ${mwUrl(e) ? `<a class="vid" href="${mwUrl(e)}" target="_blank" rel="noopener">▶︎ Video-Anleitung (MuscleWiki)</a>` : ''}</div>`;
+      ${mwUrl(e) ? `<a class="vid" href="${mwUrl(e)}" target="_blank" rel="noopener">▶︎ Video-Anleitung (MuscleWiki)</a>` : ''}</div>
+    <div style="margin-bottom:12px">${noteHTML(e, 'detail')}</div>`;
   if (best && cardio) h += `<div class="stats"><div class="stat"><b>${fmtN(best.e1)}</b><span>Höchste Stufe</span></div>
     <div class="stat"><b>${fmtN(hist.reduce((a, x) => a + x.min, 0))}</b><span>Minuten gesamt</span></div><div class="stat"><b>${hist.length}</b><span>Einheiten</span></div></div>`;
   else if (best) h += `<div class="stats"><div class="stat"><b>${Math.round(best.e1)}</b><span>Bestes e1RM kg</span></div>
@@ -1034,17 +1068,18 @@ function muscleHTML(m, w) {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
   <div class="card"><h3 style="margin-bottom:10px">Einstellungen</h3>
     <div class="field"><label>Standard-Pause für freie Übungen (Sekunden)</label><input inputmode="numeric" data-f="setRest" value="${S.settings.rest}"></div>
     <div class="row between"><span>Ton am Ende der Pause</span><button class="chip ${S.settings.sound ? 'on' : ''}" data-a="toggleSound">${S.settings.sound ? 'An' : 'Aus'}</button></div>
+    <div class="row between" style="margin-top:12px"><span>Display im Training anlassen${'wakeLock' in navigator ? '' : '<br><span class="tiny muted">von diesem Gerät nicht unterstützt</span>'}</span><button class="chip ${S.settings.awake !== false ? 'on' : ''}" data-a="toggleAwake">${S.settings.awake !== false ? 'An' : 'Aus'}</button></div>
     <div class="row between" style="margin-top:12px"><span>Darstellung</span><span>${[['light', '☀️ Tag'], ['dark', '🌙 Nacht'], ['auto', 'Auto']].map(([k, l]) => `<button class="chip ${(S.settings.theme || 'auto') === k ? 'on' : ''}" data-a="setTheme" data-k="${k}">${l}</button>`).join(' ')}</span></div>
   </div>
   <div class="card"><h3 style="margin-bottom:4px">Datensicherung</h3>
-    <div class="muted small" style="margin-bottom:12px">Alle Daten liegen nur auf diesem Gerät (${(bytes / 1024).toFixed(1)} KB). Exportiere regelmäßig ein Backup, z.&nbsp;B. in die Dateien-App.</div>
+    <div class="muted small" style="margin-bottom:12px">Alle Daten liegen nur auf diesem Gerät (${(bytes / 1024).toFixed(1)} KB). Exportiere regelmäßig ein Backup, z.&nbsp;B. in die Dateien-App.<br>Letztes Backup: <b>${S.settings.lastBackup ? fmtDate(S.settings.lastBackup) : 'noch keins'}</b>${unsaved() ? ` · ${unsaved()} Training(s) seitdem` : ''}</div>
     <div class="row" style="gap:8px"><button class="btn sec grow" data-a="export">Exportieren</button><button class="btn sec grow" data-a="import">Importieren</button></div>
     <input type="file" id="importFile" accept="application/json,.json" style="display:none">
   </div>
@@ -1102,7 +1137,20 @@ function reopenWorkout(id) {
         : { w: fmtN(s.w), r: String(s.r ?? ''), rir: s.rir != null ? String(s.rir) : '', done: true }) })) };
   closeSheet(); ui.woOpen = true; save(); render();
 }
+/* Display während des Trainings anlassen (Screen Wake Lock); iOS gibt die Sperre beim Verlassen der App selbst frei */
+let wakeL = null, wakeBusy = false;
+const wantWake = () => !!(S.current && !S.current.edit && ui.woOpen && S.settings.awake !== false && document.visibilityState === 'visible');
+async function syncWake() {
+  if (!('wakeLock' in navigator) || wakeBusy) return;
+  if (wantWake() && !wakeL) {
+    wakeBusy = true;
+    try { const l = await navigator.wakeLock.request('screen'); wakeL = l.released ? null : l; l.addEventListener('release', () => { if (wakeL === l) wakeL = null; }); } catch (e) {}
+    wakeBusy = false;
+  }
+  if (!wantWake() && wakeL) { const l = wakeL; wakeL = null; l.release().catch(() => {}); }
+}
 function renderWorkout() {
+  syncWake();
   const root = $('#woRoot'); const c = S.current;
   if (!c || !ui.woOpen) { root.innerHTML = ''; return; }
   const sc = $('#woscroll'), top = sc ? sc.scrollTop : 0;
@@ -1110,13 +1158,14 @@ function renderWorkout() {
   let h = `<div id="wo"><div class="wohead"><button class="back" data-a="minWo">⌄</button>
     <div class="ttl"><b>${c.edit ? '✏️ ' : ''}${esc(c.name)}</b><span class="small muted">${c.edit ? `Bearbeiten · ${fmtDate(c.start)}` : `<span id="woClock">${fmtClock((Date.now() - c.start) / 1000)}</span>`} · ${done}/${all} Sätze</span></div>
     <button class="btn sm" data-a="finishWo">${c.edit ? 'Speichern' : 'Fertig'}</button></div><div id="woscroll">
-    <div class="card locker"><span>🔐 Spindnummer</span><input data-f="locker" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="z. B. 123" value="${esc(c.locker || '')}" aria-label="Spindnummer (bis zu 5 Ziffern)"></div>`;
+    <div class="card locker"><span>🔐 Spindnummer</span><input data-f="locker" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="Nr." value="${esc(c.locker || '')}" aria-label="Spindnummer (bis zu 5 Ziffern)"></div>`;
   c.entries.forEach((e, ei) => {
     const ex = exById(e.exId), t = e.t;
     if (e.cardio) {
       h += `<div class="card"><div class="row"><div class="grow"><div class="exname">🚴 ${esc(ex.name)}</div>
         <div class="small muted">Ziel: ${fmtN(t.minutes)} min · Stufe ${fmtN(t.level)}</div>${areaBadge(ex) ? `<div style="margin-top:3px">${areaBadge(ex)}</div>` : ''}</div>
         ${photoBtn(ex)}${videoBtn(ex)}<button class="iconbtn" data-a="exMenu" data-e="${ei}">⋯</button></div>
+        ${noteHTML(ex, 'wo')}
         ${e.sugg.text ? `<div class="sugg ${e.sugg.cls}">${e.sugg.text}</div>` : ''}
         <div class="sgrid c h"><span>#</span><span>Zuletzt</span><span>Stufe</span><span>Min</span><span></span></div>`;
       e.sets.forEach((s, si) => {
@@ -1133,6 +1182,7 @@ function renderWorkout() {
       <div class="small muted">${t.sets}× ${t.repMin}–${t.repMax} Wdh. · RIR ${t.rir} · Pause ${fmtClock(t.rest)}</div>${areaBadge(ex) ? `<div style="margin-top:3px">${areaBadge(ex)}</div>` : ''}</div>
       ${photoBtn(ex)}${videoBtn(ex)}
       <button class="iconbtn" data-a="exMenu" data-e="${ei}">⋯</button></div>
+      ${noteHTML(ex, 'wo')}
       ${e.sugg.text ? `<div class="sugg ${e.sugg.cls}">${e.sugg.text}</div>` : ''}
       <div class="sgrid h"><span>Satz</span><span>Zuletzt</span><span>kg</span><span>Wdh</span><span>RIR</span><span></span></div>`;
     e.sets.forEach((s, si) => {
@@ -1430,6 +1480,13 @@ const A = {
   hDevF: el => { ui.hDevF = el.dataset.k; render(); },
   hDevSort: el => { ui.hDevSort = el.dataset.k; render(); },
   hDevCat: el => { ui.hDevCat = el.dataset.k; render(); },
+  editNote: el => openSheet(noteFormHTML(el.dataset.x, el.dataset.from)),
+  saveNote: el => {
+    const id = el.dataset.x, n = {};
+    [...NOTE_F.map(f => f[0]), 'note'].forEach(k => { const v = $('#n_' + k).value.trim(); if (v) n[k] = v; });
+    if (Object.keys(n).length) S.notes[id] = n; else delete S.notes[id];
+    save(); render(); if (el.dataset.from === 'detail') openSheet(exDetailHTML(id)); else closeSheet(); toast('Gespeichert');
+  },
   newEx: () => openSheet(exFormHTML()),
   editEx: el => openSheet(exFormHTML(exById(el.dataset.x))),
   saveEx: el => {
@@ -1447,7 +1504,7 @@ const A = {
     const used = S.plans.some(p => p.days.some(d => d.items.some(i => i.exId === id)));
     if (used) return toast('Übung wird noch in einem Plan verwendet');
     if (!confirm('Übung löschen?')) return;
-    S.exercises = S.exercises.filter(e => e.id !== id); save(); closeSheet(); render();
+    S.exercises = S.exercises.filter(e => e.id !== id); delete S.notes[id]; save(); closeSheet(); render();
   },
 
   // Verlauf
@@ -1458,17 +1515,20 @@ const A = {
   // Mehr
   utilRefresh: () => { fetchUtil(true); syncRepo(true); },
   utilDay: el => { if (!el.dataset.k) return; ui.utilDay = el.dataset.k; render(); },
+  toggleAwake: () => { S.settings.awake = S.settings.awake === false; save(); render(); },
   toggleSound: () => { S.settings.sound = !S.settings.sound; save(); render(); },
   export: async () => {
     const name = `gymplan-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    const blob = new Blob([JSON.stringify(Object.assign({}, S, { util: U }), null, 1)], { type: 'application/json' });
+    const now = Date.now(), done = () => { S.settings.lastBackup = now; delete S.settings.backupLater; save(); render(); toast('✓ Backup erstellt'); };
+    const blob = new Blob([JSON.stringify(Object.assign({}, S, { settings: { ...S.settings, lastBackup: now }, util: U }), null, 1)], { type: 'application/json' });
     try {
       const file = new File([blob], name, { type: 'application/json' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Gym Plan Backup' }); return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Gym Plan Backup' }); done(); return; }
     } catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000); done();
   },
+  backupLater: () => { S.settings.backupLater = Date.now(); save(); render(); },
   import: () => $('#importFile').click(),
   reset: () => { if (confirm('Wirklich ALLE Daten (Pläne, Trainings, eigene Übungen) löschen?') && confirm('Sicher? Das kann nicht rückgängig gemacht werden.')) { localStorage.removeItem(KEY); S = load(); ui.tab = 'train'; render(); } },
 };
@@ -1504,7 +1564,7 @@ document.addEventListener('change', ev => {
       try { const d = JSON.parse(r.result); if (!d.version || !Array.isArray(d.workouts)) throw 0;
         if (!confirm(`Backup mit ${d.workouts.length} Trainings und ${d.plans.length} Plänen laden? Aktuelle Daten werden ersetzt.`)) return;
         if (d.util && d.util.d) { Object.keys(d.util.d).forEach(k => { if (!U.d[k]) U.d[k] = d.util.d[k]; }); uSave(); }
-        delete d.util;
+        delete d.util; d.settings = { ...d.settings, lastBackup: Date.now() };   // Stand liegt ja als Datei vor
         localStorage.setItem(KEY, JSON.stringify(d)); S = load(); render(); toast('Backup importiert');
       } catch (e) { toast('Ungültige Backup-Datei'); }
     };
@@ -1614,7 +1674,7 @@ async function fetchUtil(force) {
     if (rec.some(c => c !== '.')) { U.d[k] = rec.join(''); uSave(); }
     uErr = '';
   } catch (e) { uErr = 'Auslastung nicht abrufbar (offline?)'; }
-  if (ui.tab === 'util' && !document.querySelector('#sheet.on') && !(document.activeElement && document.activeElement.matches('input'))) render();
+  if (ui.tab === 'util' && !document.querySelector('#sheet.on') && !(document.activeElement && document.activeElement.matches('input,textarea'))) render();
 }
 function utilTick() {
   const h = new Date().getHours();
@@ -1646,7 +1706,7 @@ async function syncRepo(force) {
     } catch (e) {}
   }));
   if (ok && !U.synced) { U.synced = 1; changed = true; }
-  if (changed) { uSave(); if (ui.tab === 'util' && !document.querySelector('#sheet.on') && !(document.activeElement && document.activeElement.matches('input'))) render(); }
+  if (changed) { uSave(); if (ui.tab === 'util' && !document.querySelector('#sheet.on') && !(document.activeElement && document.activeElement.matches('input,textarea'))) render(); }
 }
 
 /* Werte eines Tages: Stunden (API-Wert, sonst Mittel der 10-min-Werte) und 10-min-Reihe */
@@ -1727,7 +1787,7 @@ render();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 fetchUtil(true); syncRepo(true);
 setInterval(utilTick, 60e3);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { fetchUtil(); syncRepo(); } });
+document.addEventListener('visibilitychange', () => { syncWake(); if (document.visibilityState === 'visible') { fetchUtil(); syncRepo(); } });
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // Updates sofort holen: sw.js nie aus dem HTTP-Cache, bei jedem Öffnen nach Updates schauen, nach Update einmal neu laden
   const hadSW = !!navigator.serviceWorker.controller;
@@ -1737,7 +1797,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadSW || reloaded) return; reloaded = true;
-    if (document.activeElement && document.activeElement.matches('input')) return;   // nicht beim Tippen neu laden
+    if (document.activeElement && document.activeElement.matches('input,textarea')) return;   // nicht beim Tippen neu laden
     location.reload();
   });
 }
