@@ -266,7 +266,7 @@ const fmtClock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s/6
 const fmtDate = t => new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' });
 const weekStart = (t = Date.now()) => { const d = new Date(t); d.setHours(0,0,0,0); const wd = (d.getDay() + 6) % 7; return d.getTime() - wd * DAY; };
 
-const STRENGTH_MUSCLES = ['Brust','Rücken','Schultern','Bizeps','Trizeps','Quadrizeps','Beinbeuger','Gesäß','Waden','Bauch','Unterer Rücken'];
+const STRENGTH_MUSCLES = ['Brust','Rücken','Schultern','Bizeps','Trizeps','Unterarme','Quadrizeps','Beinbeuger','Gesäß','Waden','Bauch','Unterer Rücken'];
 const MUSCLES = [...STRENGTH_MUSCLES, 'Variabel', 'Cardio'];
 const EQUIP = ['Maschine','Scheibenmaschine','Kabelzug','Freihantel-Station','Bank','Cardiogerät'];
 const isCardio = ex => !!ex && ex.muscle === 'Cardio';
@@ -295,6 +295,7 @@ const DEV_CAT = {
   wade_sitz_pk:'Beine', tbar:'Rücken',
   // Griff-Varianten erben die Kategorie ihres Geräts
   latzug_ug:'Rücken', rudern_ug:'Rücken', brust_eng:'Brust', nacken_eng:'Schultern',
+  kabel_curl:'Arme', kabel_hammer:'Arme', kabel_trizeps:'Arme', kabel_unterarm:'Arme', kabel_rotation:'Core',
 };
 const DEFAULT_EX = [
   // Brust
@@ -341,6 +342,12 @@ const DEFAULT_EX = [
   ['dips_masch','Dipmaschine','Trizeps','Maschine',5,['Brust'],'3036'],
   ['trizeps_dip_pk','Trizeps-Dip Plate-Loaded (Dual)','Trizeps','Scheibenmaschine',2.5,['Brust'],'4335'],
   ['trizeps_ueber_masch','Trizeps Überkopf (Maschine)','Trizeps','Maschine',2.5,[],'3095'],
+  // Übungen am Seilzug Explosiv im Basic-Bereich (höhenverstellbar, Griffe wechselbar)
+  ['kabel_curl','HN Seilzug Bizeps-Curl','Bizeps','Kabelzug',2.5,['Unterarme'],'4125',[AB]],
+  ['kabel_hammer','HN Seilzug Hammer-Curl','Bizeps','Kabelzug',2.5,['Unterarme'],'4125',[AB]],
+  ['kabel_trizeps','HN Seilzug Trizepsdrücken','Trizeps','Kabelzug',2.5,[],'4125',[AB]],
+  ['kabel_unterarm','HN Seilzug Unterarm-Curl','Unterarme','Kabelzug',2.5,[],'4125',[AB]],
+  ['kabel_rotation','HN Seilzug Holzhacker','Bauch','Kabelzug',2.5,[],'4125',[AB]],
   // Beine
   ['beinpresse','HN Beinpresse sitzend','Quadrizeps','Maschine',5,['Gesäß'],'3030',[AB]],
   ['beinpresse_45','HN 45-Grad-Beinpresse','Quadrizeps','Scheibenmaschine',5,['Gesäß'],'4023',[AF]],
@@ -511,6 +518,7 @@ const MW = {
   beinpresse_45:'machine-leg-press', belt_squat:'machine-belt-squat', kniebeuge_masch:'machine-pendulum-squat',
   reverse_hyper:'machine-reverse-hyperextension', wade_sitz_pk:'machine-seated-calf-raises', tbar:'machine-plate-loaded-t-bar-row',
   latzug_ug:'machine-pulldown', rudern_ug:'machine-neutral-row', brust_eng:'machine-chest-press', nacken_eng:'machine-overhand-overhead-press',
+  kabel_curl:'cable-bar-curl', kabel_hammer:'cable-rope-hammer-curl', kabel_trizeps:'cable-rope-pushdown', kabel_unterarm:'cable-wrist-curl', kabel_rotation:'cable-wood-chopper',
 };
 const mwUrl = ex => MW[ex.id] ? MW_BASE + MW[ex.id] : null;
 const videoBtn = ex => mwUrl(ex) ? `<a class="iconbtn vidbtn" href="${mwUrl(ex)}" target="_blank" rel="noopener" aria-label="Video-Anleitung (MuscleWiki)">▶︎</a>` : '';
@@ -535,6 +543,18 @@ const TEMPLATES = {
   arme: { name:'Oberarme', desc:'1–2× pro Woche · Bizeps & Trizeps · nur HN Basic-Bereich (ohne Freihantelbereich)', days:[
     ['Oberarme',[['latzug_ug',4,8,12,2,90],['brust_eng',4,8,12,2,90],['rudern_ug',3,10,12,1,75],['nacken_eng',3,10,12,1,75]]],
   ]},
+  bauch_arme: { name:'Bauch & Arme', desc:'Zusatztrainings · je 1–2× pro Woche · nur HN Basic-Bereich', days:[
+    ['Bauch',[['crunch_masch',3,10,15,2,75],['bauch_liegend',3,10,15,2,75],['kabel_rotation',3,12,15,2,60],['crunch_masch2',2,12,15,1,60]]],
+    ['Arme',[['latzug_ug',3,8,12,2,90],['brust_eng',3,8,12,2,90],['kabel_curl',3,10,12,1,75],['kabel_trizeps',3,10,12,1,75],['kabel_hammer',2,10,15,1,60],['kabel_unterarm',3,12,15,1,60]]],
+  ]},
+};
+/* Kurzanleitung für Übungen, die sich nicht aus dem Gerät ergeben */
+const HOW = {
+  kabel_curl:'Rolle ganz unten, Stange oder Griff. Ellbogen am Körper lassen.',
+  kabel_hammer:'Rolle ganz unten, Seil. Handflächen zeigen zueinander.',
+  kabel_trizeps:'Rolle ganz oben, Seil oder Stange. Ellbogen am Körper, nur die Unterarme bewegen.',
+  kabel_unterarm:'Rolle ganz unten, Einzelgriff, Rücken zum Gerät. Handfläche nach oben, nur das Handgelenk beugen. Wdh. pro Arm.',
+  kabel_rotation:'Rolle oben, seitlich zum Gerät stehen. Mit fast gestreckten Armen schräg nach unten ziehen, Rumpf dreht mit. Wdh. pro Seite.',
 };
 
 /* ============ State ============ */
@@ -576,14 +596,20 @@ function migrate(d) {
   if (!Array.isArray(d.body)) d.body = [];
   return d;
 }
+/* Zusatztrainings „Bauch“ und „Arme“ einmalig anlegen; extra = erscheint im Training-Tab zusätzlich zum aktiven Plan */
+function addExtraPlan(d) {
+  if (d.settings.extraPlan) return d;
+  d.plans.push({ ...planFromTemplate('bauch_arme'), extra: true }); d.settings.extraPlan = 1;
+  return d;
+}
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && d.version) return migrate(d);
+    if (d && d.version) return addExtraPlan(migrate(d));
   } catch (e) {}
   const s = freshState();
   const p = planFromTemplate('ppl'); s.plans.push(p); s.activePlanId = p.id;
-  return s;
+  return addExtraPlan(s);
 }
 let S;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('⚠️ Speichern fehlgeschlagen'); } }
@@ -714,19 +740,23 @@ function vTrain() {
   if (plan) {
     h += `<h2>${esc(plan.name)}</h2>`;
     if (!plan.days.length) h += `<div class="card empty">Dieser Plan hat noch keine Trainingstage.</div>`;
-    plan.days.forEach(d => {
-      const last = [...S.workouts].reverse().find(w => w.dayId === d.id);
-      h += `<div class="card"><div class="row"><div class="ico">${esc(d.name.slice(0,2).toUpperCase())}</div>
+    plan.days.forEach(d => { h += trainDayCard(plan, d); });
+  } else {
+    h += `<div class="card empty">Noch kein aktiver Plan.<br><br><button class="btn" data-a="tab" data-k="plans">Plan erstellen</button></div>`;
+  }
+  S.plans.filter(p => p.extra && p.id !== S.activePlanId && p.days.length).forEach(p => {
+    h += `<h2>${esc(p.name)} <span class="small muted" style="font-weight:500">zusätzlich</span></h2>` + p.days.map(d => trainDayCard(p, d)).join('');
+  });
+  if (!S.current) h += `<button class="btn sec block" data-a="startFree" style="margin-top:6px">+ Freies Training</button>`;
+  return h;
+}
+function trainDayCard(plan, d) {
+  const last = [...S.workouts].reverse().find(w => w.dayId === d.id);
+  return `<div class="card"><div class="row"><div class="ico">${esc(d.name.slice(0,2).toUpperCase())}</div>
         <div class="grow"><h3>${esc(d.name)}</h3><div class="muted small">${dayMeta(d)}</div>
         ${last ? `<div class="tiny muted">Zuletzt: ${fmtDate(last.start)}</div>` : ''}</div>
         <button class="btn sm sec" data-a="start" data-p="${plan.id}" data-d="${d.id}" ${S.current ? 'disabled style="opacity:.4"' : ''}>Start</button></div>
         <div class="small muted" style="margin-top:10px">${d.items.map(i => esc(exById(i.exId).name)).join(' · ')}</div></div>`;
-    });
-  } else {
-    h += `<div class="card empty">Noch kein aktiver Plan.<br><br><button class="btn" data-a="tab" data-k="plans">Plan erstellen</button></div>`;
-  }
-  if (!S.current) h += `<button class="btn sec block" data-a="startFree" style="margin-top:6px">+ Freies Training</button>`;
-  return h;
 }
 
 /* ---------- Pläne ---------- */
@@ -737,7 +767,7 @@ function vPlans() {
   if (!S.plans.length) h += `<div class="card empty">Noch keine Pläne. Lege einen aus einer Vorlage an.</div>`;
   S.plans.forEach(p => {
     const active = p.id === S.activePlanId;
-    h += `<div class="card" data-a="editPlan" data-p="${p.id}"><div class="row"><div class="grow"><div class="row" style="gap:8px"><h3>${esc(p.name)}</h3>${active ? '<span class="pill ok">Aktiv</span>' : ''}</div>
+    h += `<div class="card" data-a="editPlan" data-p="${p.id}"><div class="row"><div class="grow"><div class="row" style="gap:8px"><h3>${esc(p.name)}</h3>${active ? '<span class="pill ok">Aktiv</span>' : p.extra ? '<span class="pill">Zusätzlich</span>' : ''}</div>
       <div class="muted small">${p.days.length} Tage · ${p.days.map(d => esc(d.name)).join(', ')}</div></div><span class="chev">›</span></div></div>`;
   });
   h += `<div class="row" style="gap:8px;margin-top:6px">${S.plans.length ? `<button class="btn sec grow sm" data-a="exportAllPlans">⇪ Alle Pläne exportieren</button>` : ''}
@@ -850,7 +880,9 @@ function chartSVG(points, label) {
 }
 /* Geräteeinstellungen und Notiz je Übung: S.notes[exId] = { seat, back, grip, note } */
 const NOTE_F = [['seat', 'Sitz'], ['back', 'Lehne'], ['grip', 'Griff']];
-function noteHTML(ex, from) {
+const howHTML = ex => HOW[ex.id] ? `<div class="small muted" style="margin:6px 0">ℹ️ ${HOW[ex.id]}</div>` : '';
+function noteHTML(ex, from) { return howHTML(ex) + noteBtnHTML(ex, from); }
+function noteBtnHTML(ex, from) {
   const n = (S.notes || {})[ex.id], at = `data-a="editNote" data-x="${ex.id}" data-from="${from}"`;
   if (!n) return `<button class="exnote empty" ${at}>＋ Einstellungen & Notiz</button>`;
   const set = NOTE_F.filter(([k]) => n[k]).map(([k, l]) => `${l} <b>${esc(n[k])}</b>`).join(' · ');
@@ -1058,6 +1090,7 @@ const MUSCLE_INFO = {
   'Schultern': 'Deltamuskel mit vorderem, seitlichem und hinterem Anteil. Er hebt den Arm in alle Richtungen.',
   'Bizeps': 'Zweiköpfiger Oberarmmuskel. Er beugt den Ellbogen und dreht den Unterarm nach außen.',
   'Trizeps': 'Dreiköpfiger Oberarmmuskel. Er streckt den Ellbogen.',
+  'Unterarme': 'Beuger und Strecker von Handgelenk und Fingern. Sie sorgen für die Griffkraft.',
   'Quadrizeps': 'Vierköpfiger Oberschenkelmuskel vorn. Er streckt das Knie.',
   'Beinbeuger': 'Hamstrings an der Oberschenkelrückseite. Sie beugen das Knie und strecken die Hüfte.',
   'Gesäß': 'Großer, mittlerer und kleiner Gesäßmuskel. Sie strecken und stabilisieren die Hüfte.',
@@ -1072,12 +1105,14 @@ const MREG = [
   ['Schultern', E(30, 41, 8, 7) + E(70, 41, 8, 7)],
   ['Brust', P('M50,36 L37,36 Q31,42 33,52 Q42,57 50,54 Z') + P('M50,36 L63,36 Q69,42 67,52 Q58,57 50,54 Z')],
   ['Bizeps', E(26, 60, 5, 11) + E(74, 60, 5, 11)],
+  ['Unterarme', E(22, 84, 4.5, 12) + E(78, 84, 4.5, 12)],
   ['Bauch', '<rect x="42" y="57" width="16" height="29" rx="4"/>' + P('M41,58 L35,60 Q34,74 37,86 L41,86 Z') + P('M59,58 L65,60 Q66,74 63,86 L59,86 Z')],
   ['Quadrizeps', E(42, 121, 8, 21) + E(58, 121, 8, 21)],
   // Rückseite (Mitte x=150)
   ['Rücken', P('M150,28 L137,37 L150,60 L163,37 Z') + P('M137,42 Q130,58 140,77 L149,73 L149,62 Z') + P('M163,42 Q170,58 160,77 L151,73 L151,62 Z')],
   ['Schultern', E(130, 41, 8, 7) + E(170, 41, 8, 7)],
   ['Trizeps', E(126, 60, 5, 11) + E(174, 60, 5, 11)],
+  ['Unterarme', E(122, 84, 4.5, 12) + E(178, 84, 4.5, 12)],
   ['Unterer Rücken', '<rect x="142" y="76" width="16" height="12" rx="3"/>'],
   ['Gesäß', E(142, 98, 9, 9) + E(158, 98, 9, 9)],
   ['Beinbeuger', E(142, 127, 7.5, 17) + E(158, 127, 7.5, 17)],
@@ -1299,7 +1334,7 @@ function utilBestHTML() {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1670,6 +1705,7 @@ const A = {
       ['Plan exportieren', () => { closeSheet(); exportPlans([p], p.name); }],
       ['Tag importieren', () => { closeSheet(); A.importDay(); }],
       ['Auf HN-Geräte umstellen', () => A.planToHN()],
+      [p.extra ? 'Nicht mehr zusätzlich unter Training zeigen' : 'Zusätzlich unter Training zeigen', () => { p.extra = !p.extra; save(); closeSheet(); render(); toast(p.extra ? 'Erscheint jetzt unter Training' : 'Unter Training ausgeblendet'); }],
       ['Plan duplizieren', () => { const c = JSON.parse(JSON.stringify(p)); c.id = uid(); c.name += ' (Kopie)'; c.days.forEach(d => { d.id = uid(); d.items.forEach(i => i.id = uid()); }); S.plans.push(c); ui.planId = c.id; save(); render(); }],
       ['Plan löschen', () => { if (!confirm(`„${p.name}“ löschen? Bisherige Trainings bleiben erhalten.`)) return; S.plans = S.plans.filter(x => x.id !== p.id); if (S.activePlanId === p.id) S.activePlanId = S.plans[0] ? S.plans[0].id : null; ui.planId = null; save(); render(); }, true],
     ]);
