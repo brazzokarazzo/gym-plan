@@ -9,10 +9,12 @@
 <meta name="apple-mobile-web-app-title" content="Gym Plan">
 <meta name="theme-color" content="#0b0b0f">
 <script>/* Theme früh setzen: kein Aufblitzen, passende iOS-Statusleiste */
-try { const t = (JSON.parse(localStorage.getItem('gymplan-v1') || '{}').settings || {}).theme || 'auto';
+try { const s = JSON.parse(localStorage.getItem('gymplan-v1') || '{}').settings || {}, t = s.theme || 'auto', tw = s.ui === 'tw';
   const light = t === 'light' || (t === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
-  if (light) { document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = 'default'; document.querySelector('meta[name="theme-color"]').content = '#f2f2f7'; }
+  document.documentElement.dataset.ui = tw ? 'tw' : 'classic';
+  if (tw && !light) document.querySelector('meta[name="theme-color"]').content = '#09090b';
+  if (light) { document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = 'default'; document.querySelector('meta[name="theme-color"]').content = tw ? '#f4f4f5' : '#f2f2f7'; }
 } catch (e) {}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -233,6 +235,205 @@ a.iconbtn{text-decoration:none}
 #photo .pf{padding:0 16px calc(var(--sb) + 14px);text-align:center;font-size:12px;color:var(--tx3)}
 .imglinks button, .imglinks a{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 8px;border-radius:12px;background:var(--accbg);color:var(--acc);font-weight:650;font-size:14px;text-decoration:none}
 .imglinks a.sec{background:var(--bg3);color:var(--tx)}
+</style>
+<style id="twcss">
+/* Tailwind-Design: erzeugt aus tailwind/design.css (siehe tailwind/build.html), nicht von Hand bearbeiten */
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme { :root, :host { --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'; --color-amber-400: oklch(82.8% 0.189 84.429); --color-amber-700: oklch(55.5% 0.163 48.998); --color-emerald-50: oklch(97.9% 0.021 166.113); --color-emerald-400: oklch(76.5% 0.177 163.223); --color-emerald-700: oklch(50.8% 0.118 165.612); --color-sky-100: oklch(95.1% 0.026 236.824); --color-sky-300: oklch(82.8% 0.111 230.318); --color-sky-400: oklch(74.6% 0.16 232.661); --color-sky-500: oklch(68.5% 0.169 237.323); --color-sky-700: oklch(50% 0.134 242.749); --color-rose-50: oklch(96.9% 0.015 12.422); --color-rose-400: oklch(71.2% 0.194 13.428); --color-rose-700: oklch(51.4% 0.222 16.935); --color-zinc-50: oklch(98.5% 0 none); --color-zinc-100: oklch(96.7% 0.001 286.375); --color-zinc-200: oklch(92% 0.004 286.32); --color-zinc-400: oklch(70.5% 0.015 286.067); --color-zinc-500: oklch(55.2% 0.016 285.938); --color-zinc-600: oklch(44.2% 0.017 285.786); --color-zinc-800: oklch(27.4% 0.006 286.033); --color-zinc-900: oklch(21% 0.006 285.885); --color-zinc-950: oklch(14.1% 0.005 285.823); --color-white: #fff; --spacing: 0.25rem; --text-xs: 0.75rem; --text-xs--line-height: calc(1 / 0.75); --text-sm: 0.875rem; --text-sm--line-height: calc(1.25 / 0.875); --text-base: 1rem; --text-base--line-height: calc(1.5 / 1); --text-2xl: 1.5rem; --text-2xl--line-height: calc(2 / 1.5); --font-weight-normal: 400; --font-weight-medium: 500; --font-weight-semibold: 600; --tracking-tight: -0.025em; --tracking-wide: 0.025em; --leading-normal: 1.5; --radius-sm: 0.25rem; --radius-md: 0.375rem; --radius-lg: 0.5rem; --radius-xl: 0.75rem; --radius-2xl: 1rem; --radius-3xl: 1.5rem; }
+}
+html[data-ui="tw"] { --bg: var(--color-zinc-950); --bg2: var(--color-zinc-900); --bg3: var(--color-zinc-800); --line: var(--color-zinc-800); --tx: var(--color-zinc-50); --tx2: var(--color-zinc-400); --tx3: var(--color-zinc-500); --acc: var(--color-sky-400); --acc2: var(--color-sky-300); --accbg: rgba(56,189,248,.14); --onacc: var(--color-zinc-950); --ok: var(--color-emerald-400); --okbg: rgba(52,211,153,.13); --warn: var(--color-amber-400); --bad: var(--color-rose-400); --badbg: rgba(251,113,133,.13); --bar: rgba(24,24,27,.88); --hero: var(--color-sky-400); --herotx: var(--color-zinc-950); --herobtn: var(--color-zinc-950); --herobtntx: var(--color-white); --r: var(--radius-2xl);
+}
+html[data-ui="tw"][data-theme="light"] { --bg: var(--color-zinc-100); --bg2: var(--color-white); --bg3: var(--color-zinc-100); --line: var(--color-zinc-200); --tx: var(--color-zinc-900); --tx2: var(--color-zinc-600); --tx3: var(--color-zinc-500); --acc: var(--color-sky-700); --acc2: var(--color-sky-500); --accbg: var(--color-sky-100); --onacc: var(--color-white); --ok: var(--color-emerald-700); --okbg: var(--color-emerald-50); --warn: var(--color-amber-700); --bad: var(--color-rose-700); --badbg: var(--color-rose-50); --bar: rgba(255,255,255,.9); --hero: var(--color-zinc-900); --herotx: var(--color-white); --herobtn: var(--color-sky-400); --herobtntx: var(--color-zinc-950);
+}
+html[data-ui="tw"], html[data-ui="tw"] body { font-family: var(--font-sans); --tw-leading: var(--leading-normal); line-height: var(--leading-normal);
+}
+html[data-ui="tw"] h1 { font-size: var(--text-2xl); line-height: var(--tw-leading, var(--text-2xl--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); --tw-tracking: var(--tracking-tight); letter-spacing: var(--tracking-tight);
+}
+html[data-ui="tw"] h2 { margin-top: calc(var(--spacing) * 8); margin-bottom: calc(var(--spacing) * 3); font-size: var(--text-base); line-height: var(--tw-leading, var(--text-base--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); --tw-tracking: var(--tracking-tight); letter-spacing: var(--tracking-tight);
+}
+html[data-ui="tw"] h3 { font-size: var(--text-base); line-height: var(--tw-leading, var(--text-base--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); --tw-tracking: var(--tracking-tight); letter-spacing: var(--tracking-tight);
+}
+html[data-ui="tw"] input, html[data-ui="tw"] select, html[data-ui="tw"] textarea { border-radius: var(--radius-lg); border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); background-color: var(--bg2); padding-inline: calc(var(--spacing) * 3); padding-block: calc(var(--spacing) * 2); color: var(--tx); font-size: 16px;
+}
+html[data-ui="tw"] input:focus, html[data-ui="tw"] select:focus, html[data-ui="tw"] textarea:focus { border-color: var(--acc); outline: 2px solid var(--accbg);
+}
+html[data-ui="tw"] button:focus-visible, html[data-ui="tw"] a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px;
+}
+html[data-ui="tw"] .scroll { padding-bottom: calc(var(--sb) + 116px);
+}
+html[data-ui="tw"] .top { margin-bottom: calc(var(--spacing) * 5);
+}
+html[data-ui="tw"] .back { font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium);
+}
+html[data-ui="tw"] .tabbar { gap: var(--spacing); border-radius: var(--radius-2xl); border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); padding: calc(var(--spacing) * 1.5); --tw-shadow: 0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow); left: 12px; right: 12px; bottom: calc(var(--sb) + 10px);
+}
+html[data-ui="tw"] .tabbar button { border-radius: var(--radius-xl); padding-block: calc(var(--spacing) * 1.5); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium); color: var(--tx2);
+}
+html[data-ui="tw"] .tabbar button.on { background-color: var(--accbg); color: var(--acc);
+}
+html[data-ui="tw"] .tabbar svg { width: calc(var(--spacing) * 5); height: calc(var(--spacing) * 5);
+}
+html[data-ui="tw"] .card, html[data-ui="tw"] .pitem { margin-bottom: calc(var(--spacing) * 3); border-radius: var(--radius-2xl); border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); background-color: var(--bg2); padding: calc(var(--spacing) * 4); --tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+html[data-ui="tw"] .card.locker { padding-inline: calc(var(--spacing) * 4); padding-block: calc(var(--spacing) * 3);
+}
+html[data-ui="tw"] .btn { border-radius: var(--radius-lg); background-color: var(--acc); padding-inline: calc(var(--spacing) * 4); padding-block: calc(var(--spacing) * 3); font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); color: var(--onacc);
+}
+html[data-ui="tw"] .btn.sm { padding-inline: calc(var(--spacing) * 3); padding-block: calc(var(--spacing) * 2);
+}
+html[data-ui="tw"] .btn.sec { border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); background-color: var(--bg2); color: var(--tx); --tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+html[data-ui="tw"] .btn.ghost { background-color: transparent; padding-inline: calc(var(--spacing) * 2); color: var(--acc);
+}
+html[data-ui="tw"] .btn.danger { background-color: var(--badbg); color: var(--bad);
+}
+html[data-ui="tw"] .pill { border-radius: var(--radius-md); background-color: var(--line); padding-inline: calc(var(--spacing) * 2); padding-block: var(--spacing); font-size: var(--text-xs); line-height: var(--tw-leading, var(--text-xs--line-height)); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium); color: var(--tx2);
+}
+html[data-ui="tw"] .pill.acc { background-color: var(--accbg); color: var(--acc);
+}
+html[data-ui="tw"] .pill.ok { background-color: var(--okbg); color: var(--ok);
+}
+html[data-ui="tw"] .abadge { border-radius: var(--radius-md); padding-inline: calc(var(--spacing) * 2); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium);
+}
+html[data-ui="tw"] .iconbtn { width: calc(var(--spacing) * 9); height: calc(var(--spacing) * 9); border-radius: var(--radius-lg); border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); background-color: var(--bg2); color: var(--tx2);
+}
+html[data-ui="tw"] .iconbtn.vidbtn { color: var(--acc);
+}
+html[data-ui="tw"] .ico { border-radius: var(--radius-lg); font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold);
+}
+html[data-ui="tw"] .imglinks button, html[data-ui="tw"] .imglinks a { border-radius: var(--radius-lg); font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold);
+}
+html[data-ui="tw"] .thumb { border-radius: var(--radius-xl);
+}
+html[data-ui="tw"] .pitem > .row { flex-wrap: wrap; gap: calc(var(--spacing) * 2);
+}
+html[data-ui="tw"] .pitem > .row > .grow { flex-basis: 100%;
+}
+html[data-ui="tw"] .card.hero { border-style: var(--tw-border-style); border-width: 0px; padding: calc(var(--spacing) * 5); --tw-shadow: 0 4px 6px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 2px 4px -2px var(--tw-shadow-color, rgb(0 0 0 / 0.1)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow); background: var(--hero); color: var(--herotx);
+}
+html[data-ui="tw"] .hero .muted { opacity: 80%; color: inherit;
+}
+html[data-ui="tw"] .hero .btn { background: var(--herobtn); color: var(--herobtntx);
+}
+html[data-ui="tw"] .chips { gap: calc(var(--spacing) * 1.5);
+}
+html[data-ui="tw"] .chip, html[data-ui="tw"] .chips.area .chip, html[data-ui="tw"] .chips.cat .chip { border-radius: var(--radius-lg); border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); background-color: var(--bg2); padding-inline: calc(var(--spacing) * 3); padding-block: calc(var(--spacing) * 1.5); font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium); color: var(--tx2);
+}
+html[data-ui="tw"] .chip.on, html[data-ui="tw"] .chips.area .chip.on, html[data-ui="tw"] .chips.cat .chip.on { border-color: var(--tx); background-color: var(--tx); color: var(--bg2);
+}
+html[data-ui="tw"] .stats { gap: 0px; overflow: hidden; border-radius: var(--radius-2xl); border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); background-color: var(--bg2); --tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+html[data-ui="tw"] .stat { border-radius: 0; border-style: var(--tw-border-style); border-width: 0px; background-color: transparent; padding: calc(var(--spacing) * 4); border-left: 1px solid var(--line);
+}
+html[data-ui="tw"] .stat:first-child { border-left: 0;
+}
+html[data-ui="tw"] .stat b { font-size: var(--text-2xl); line-height: var(--tw-leading, var(--text-2xl--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); --tw-tracking: var(--tracking-tight); letter-spacing: var(--tracking-tight); --tw-numeric-spacing: tabular-nums; font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
+}
+html[data-ui="tw"] .stat span { font-size: var(--text-xs); line-height: var(--tw-leading, var(--text-xs--line-height));
+}
+html[data-ui="tw"] .bar { height: calc(var(--spacing) * 1.5);
+}
+html[data-ui="tw"] .list .item { padding-block: calc(var(--spacing) * 3.5);
+}
+html[data-ui="tw"] .exnote, html[data-ui="tw"] .sugg { border-radius: var(--radius-lg);
+}
+html[data-ui="tw"] .cd { border-radius: var(--radius-lg); font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-numeric-spacing: tabular-nums; font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
+}
+html[data-ui="tw"] .cd.on { --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); color: var(--onacc);
+}
+html[data-ui="tw"] .uc { border-radius: var(--radius-md); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium); --tw-numeric-spacing: tabular-nums; font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
+}
+html[data-ui="tw"] .uc.none { --tw-font-weight: var(--font-weight-normal); font-weight: var(--font-weight-normal);
+}
+html[data-ui="tw"] .mgrid i { border-radius: var(--radius-sm);
+}
+html[data-ui="tw"] .utrack, html[data-ui="tw"] .ubar { border-radius: var(--radius-sm);
+}
+html[data-ui="tw"] .wohead { background-color: var(--bg2);
+}
+html[data-ui="tw"] .exname { font-size: var(--text-base); line-height: var(--tw-leading, var(--text-base--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); --tw-tracking: var(--tracking-tight); letter-spacing: var(--tracking-tight);
+}
+html[data-ui="tw"] .sgrid.h { --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium); --tw-tracking: var(--tracking-wide); letter-spacing: var(--tracking-wide);
+}
+html[data-ui="tw"] .srow { border-radius: var(--radius-lg);
+}
+html[data-ui="tw"] .srow input, html[data-ui="tw"] .pgrid input { padding-inline: calc(var(--spacing) * 0.5); padding-block: calc(var(--spacing) * 2); text-align: center; --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); --tw-numeric-spacing: tabular-nums; font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
+}
+html[data-ui="tw"] .srow.done input { border-color: transparent; background-color: transparent; color: var(--ok);
+}
+html[data-ui="tw"] .chk { border-radius: var(--radius-lg); border-style: var(--tw-border-style); border-width: 1px; --tw-border-style: solid; border-style: solid; border-color: var(--line); background-color: var(--bg2);
+}
+html[data-ui="tw"] .srow.done .chk { border-color: transparent; background-color: var(--ok); color: var(--bg2);
+}
+html[data-ui="tw"] .timer { border-radius: var(--radius-2xl); background-color: var(--bg2); padding: calc(var(--spacing) * 3); --tw-shadow: 0 20px 25px -5px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 8px 10px -6px var(--tw-shadow-color, rgb(0 0 0 / 0.1)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+html[data-ui="tw"] .timer .t { font-size: var(--text-2xl); line-height: var(--tw-leading, var(--text-2xl--line-height)); --tw-font-weight: var(--font-weight-semibold); font-weight: var(--font-weight-semibold); --tw-numeric-spacing: tabular-nums; font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
+}
+html[data-ui="tw"] .timer.over { border-color: var(--ok);
+}
+html[data-ui="tw"] #sheet { border-top-left-radius: var(--radius-3xl); border-top-right-radius: var(--radius-3xl); --tw-shadow: 0 25px 50px -12px var(--tw-shadow-color, rgb(0 0 0 / 0.25)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+html[data-ui="tw"] #sheet .grab { height: var(--spacing); width: calc(var(--spacing) * 10);
+}
+html[data-ui="tw"] #sheet .sclose { border-radius: var(--radius-lg);
+}
+html[data-ui="tw"] #sheet .card, html[data-ui="tw"] #sheet .stats { --tw-shadow: 0 0 #0000; box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+}
+html[data-ui="tw"] .menu button { padding-block: calc(var(--spacing) * 3.5); font-size: var(--text-base); line-height: var(--tw-leading, var(--text-base--line-height)); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium);
+}
+html[data-ui="tw"] .field label { margin-bottom: calc(var(--spacing) * 1.5); font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium);
+}
+html[data-ui="tw"] #toast { border-radius: var(--radius-lg); border-style: var(--tw-border-style); border-width: 0px; font-size: var(--text-sm); line-height: var(--tw-leading, var(--text-sm--line-height)); --tw-font-weight: var(--font-weight-medium); font-weight: var(--font-weight-medium); --tw-shadow: 0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1)); box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow); background: var(--tx); color: var(--bg2);
+}
+@property --tw-leading { syntax: "*"; inherits: false;
+}
+@property --tw-font-weight { syntax: "*"; inherits: false;
+}
+@property --tw-tracking { syntax: "*"; inherits: false;
+}
+@property --tw-border-style { syntax: "*"; inherits: false; initial-value: solid;
+}
+@property --tw-shadow { syntax: "*"; inherits: false; initial-value: 0 0 #0000;
+}
+@property --tw-shadow-color { syntax: "*"; inherits: false;
+}
+@property --tw-shadow-alpha { syntax: "<percentage>"; inherits: false; initial-value: 100%;
+}
+@property --tw-inset-shadow { syntax: "*"; inherits: false; initial-value: 0 0 #0000;
+}
+@property --tw-inset-shadow-color { syntax: "*"; inherits: false;
+}
+@property --tw-inset-shadow-alpha { syntax: "<percentage>"; inherits: false; initial-value: 100%;
+}
+@property --tw-ring-color { syntax: "*"; inherits: false;
+}
+@property --tw-ring-shadow { syntax: "*"; inherits: false; initial-value: 0 0 #0000;
+}
+@property --tw-inset-ring-color { syntax: "*"; inherits: false;
+}
+@property --tw-inset-ring-shadow { syntax: "*"; inherits: false; initial-value: 0 0 #0000;
+}
+@property --tw-ring-inset { syntax: "*"; inherits: false;
+}
+@property --tw-ring-offset-width { syntax: "<length>"; inherits: false; initial-value: 0px;
+}
+@property --tw-ring-offset-color { syntax: "*"; inherits: false; initial-value: #fff;
+}
+@property --tw-ring-offset-shadow { syntax: "*"; inherits: false; initial-value: 0 0 #0000;
+}
+@property --tw-ordinal { syntax: "*"; inherits: false;
+}
+@property --tw-slashed-zero { syntax: "*"; inherits: false;
+}
+@property --tw-numeric-figure { syntax: "*"; inherits: false;
+}
+@property --tw-numeric-spacing { syntax: "*"; inherits: false;
+}
+@property --tw-numeric-fraction { syntax: "*"; inherits: false;
+}
+@layer properties { @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) { *, ::before, ::after, ::backdrop { --tw-leading: initial; --tw-font-weight: initial; --tw-tracking: initial; --tw-border-style: solid; --tw-shadow: 0 0 #0000; --tw-shadow-color: initial; --tw-shadow-alpha: 100%; --tw-inset-shadow: 0 0 #0000; --tw-inset-shadow-color: initial; --tw-inset-shadow-alpha: 100%; --tw-ring-color: initial; --tw-ring-shadow: 0 0 #0000; --tw-inset-ring-color: initial; --tw-inset-ring-shadow: 0 0 #0000; --tw-ring-inset: initial; --tw-ring-offset-width: 0px; --tw-ring-offset-color: #fff; --tw-ring-offset-shadow: 0 0 #0000; --tw-ordinal: initial; --tw-slashed-zero: initial; --tw-numeric-figure: initial; --tw-numeric-spacing: initial; --tw-numeric-fraction: initial; } }
+}
 </style>
 </head>
 <body>
@@ -675,8 +876,9 @@ function applyTheme() {
   const t = S.settings.theme || 'auto';
   const mode = t === 'auto' ? (darkMQ.matches ? 'dark' : 'light') : t;
   document.documentElement.dataset.theme = mode;
+  const tw = S.settings.ui === 'tw'; document.documentElement.dataset.ui = tw ? 'tw' : 'classic';
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = mode === 'light' ? '#f2f2f7' : '#0b0b0f';
+  if (m) m.content = mode === 'light' ? (tw ? '#f4f4f5' : '#f2f2f7') : (tw ? '#09090b' : '#0b0b0f');
 }
 darkMQ.addEventListener && darkMQ.addEventListener('change', () => applyTheme());
 function render() {
@@ -867,13 +1069,13 @@ function chartSVG(points, label) {
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join('');
   const area = d + `L${x(points.length - 1)},${H - 22}L${x(0)},${H - 22}Z`;
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">
-    <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff6a3d" stop-opacity=".35"/><stop offset="1" stop-color="#ff6a3d" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".35"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs>
     <line x1="${P}" x2="${W-10}" y1="${y(max)}" y2="${y(max)}" style="stroke:var(--line)" stroke-dasharray="3 4"/>
     <line x1="${P}" x2="${W-10}" y1="${y(min)}" y2="${y(min)}" style="stroke:var(--line)" stroke-dasharray="3 4"/>
     <text x="2" y="${y(max)+4}" style="fill:var(--tx2)" font-size="10">${lb(max)}</text>
     <text x="2" y="${y(min)+4}" style="fill:var(--tx2)" font-size="10">${lb(min)}</text>
-    <path d="${area}" fill="url(#g)"/><path d="${d}" fill="none" stroke="#ff6a3d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-    ${points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.y)}" r="3" fill="#ff6a3d"/>`).join('')}
+    <path d="${area}" fill="url(#g)"/><path d="${d}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.y)}" r="3" fill="var(--acc)"/>`).join('')}
     <text x="${P}" y="${H-5}" style="fill:var(--tx3)" font-size="10">${new Date(points[0].t).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</text>
     <text x="${W-10}" y="${H-5}" style="fill:var(--tx3)" font-size="10" text-anchor="end">${new Date(points[points.length-1].t).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</text>
     <text x="${W-10}" y="12" style="fill:var(--tx2)" font-size="10" text-anchor="end">${label}</text></svg>`;
@@ -1334,7 +1536,7 @@ function utilBestHTML() {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1342,6 +1544,7 @@ function vMore() {
     <div class="field"><label>Standard-Pause für freie Übungen (Sekunden)</label><input inputmode="numeric" data-f="setRest" value="${S.settings.rest}"></div>
     <div class="row between"><span>Ton am Ende der Pause</span><button class="chip ${S.settings.sound ? 'on' : ''}" data-a="toggleSound">${S.settings.sound ? 'An' : 'Aus'}</button></div>
     <div class="row between" style="margin-top:12px"><span>Display im Training anlassen${'wakeLock' in navigator ? '' : '<br><span class="tiny muted">von diesem Gerät nicht unterstützt</span>'}</span><button class="chip ${S.settings.awake !== false ? 'on' : ''}" data-a="toggleAwake">${S.settings.awake !== false ? 'An' : 'Aus'}</button></div>
+    <div class="row between" style="margin-top:12px"><span>Design</span><span>${[['classic', 'Klassisch'], ['tw', 'Tailwind']].map(([k, l]) => `<button class="chip ${(S.settings.ui || 'classic') === k ? 'on' : ''}" data-a="setUi" data-k="${k}">${l}</button>`).join(' ')}</span></div>
     <div class="row between" style="margin-top:12px"><span>Darstellung</span><span>${[['light', '☀️ Tag'], ['dark', '🌙 Nacht'], ['auto', 'Auto']].map(([k, l]) => `<button class="chip ${(S.settings.theme || 'auto') === k ? 'on' : ''}" data-a="setTheme" data-k="${k}">${l}</button>`).join(' ')}</span></div>
   </div>
   <div class="card"><h3 style="margin-bottom:4px">Datensicherung</h3>
@@ -1677,6 +1880,7 @@ const A = {
     ]);
   },
   pickFilter: el => { ui.pickFilter = el.dataset.k; renderPick(); },
+  setUi: el => { S.settings.ui = el.dataset.k; save(); render(); },
   setTheme: el => { S.settings.theme = el.dataset.k; save(); render(); },
   pickArea: el => { ui.pickArea = el.dataset.k; renderPick(); },
   pickCat: el => { ui.pickCat = el.dataset.k; renderPick(); },
