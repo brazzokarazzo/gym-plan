@@ -1034,7 +1034,7 @@ function muscleHTML(m, w) {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1077,6 +1077,14 @@ function makeEntry(exId, t) {
   const sg = suggest(exId, t);
   return { id: uid(), exId, t, sugg: sg, prev: last ? last.sets.map(s => `${fmtN(s.w)}×${s.r}`) : [],
     sets: Array.from({ length: Math.max(1, +t.sets || 1) }, () => ({ w: sg.w != null ? fmtN(sg.w) : '', r: '', rir: '', done: false })) };
+}
+/* Übung im laufenden Training tauschen: Vorgaben bleiben; schon abgehakte Sätze bleiben bei der alten Übung, die neue übernimmt den Rest */
+function swapEntry(c, i, id) {
+  const old = c.entries[i], done = old.sets.filter(s => s.done);
+  if (c.edit || !done.length) { c.entries[i] = makeEntry(id, old.t); return; }
+  const rest = Math.max(1, old.sets.length - done.length);
+  old.sets = done;
+  c.entries.splice(i + 1, 0, makeEntry(id, { ...old.t, sets: rest }));
 }
 function startWorkout(planId, dayId) {
   const p = planById(planId), d = p && p.days.find(x => x.id === dayId);
@@ -1255,9 +1263,15 @@ async function downloadImgs(btn) {
   updateImgStatus();
 }
 
-function pickExercise(cb, title = 'Übung wählen') {
+function pickExercise(cb, title = 'Übung wählen', swap = null) {
+  if (ui.swap) { Object.assign(ui, ui.swap.saved); ui.swap = null; }   // Filter von vor dem Tauschen wiederherstellen
   sheetCb = cb; ui.pickFilter = ui.pickFilter || 'Alle'; ui.pickQ = '';
-  openSheet(`<h2 style="margin-top:6px">${title}</h2><input type="search" placeholder="Suchen…" data-f="pickQ" style="margin-bottom:10px">
+  if (swap) {
+    const ex = exById(swap.exId);
+    ui.swap = { ex, used: swap.used, saved: { pickFilter: ui.pickFilter, pickArea: ui.pickArea, pickCat: ui.pickCat } };
+    ui.pickFilter = MUSCLES.includes(ex.muscle) ? ex.muscle : 'Alle'; ui.pickArea = 'HN'; ui.pickCat = 'Alle';
+  }
+  openSheet(`<h2 style="margin-top:6px">${title}</h2>${swap ? `<div class="small muted" style="margin:-4px 0 10px">Ersatz für <b>${esc(ui.swap.ex.name)}</b> · ${esc(ui.swap.ex.muscle)}</div>` : ''}<input type="search" placeholder="Suchen…" data-f="pickQ" style="margin-bottom:10px">
     <div id="pickArea"></div><div id="pickCat"></div><div class="chips" id="pickChips"></div><div class="list" id="pickList"></div>`);
   renderPick();
 }
@@ -1266,9 +1280,18 @@ function renderPick() {
   $('#pickArea').innerHTML = areaChips(ui.pickArea, 'pickArea');
   $('#pickCat').innerHTML = catChips(ui.pickCat, 'pickCat');
   $('#pickChips').innerHTML = ['Alle', ...MUSCLES].map(m => `<button class="chip ${ui.pickFilter === m ? 'on' : ''}" data-a="pickFilter" data-k="${m}">${m}</button>`).join('');
-  $('#pickList').innerHTML = S.exercises.filter(e => !e.legacy && (ui.pickFilter === 'Alle' || e.muscle === ui.pickFilter) && areaOk(e, ui.pickArea) && catOk(e, ui.pickCat) && (!q || e.name.toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'))
-    .map(e => `<div class="item" data-a="pickEx" data-x="${e.id}"><div class="grow"><div>${esc(e.name)}</div><div class="muted small">${exSub(e)}</div></div>${photoBtn(e)}${videoBtn(e)}<span style="color:var(--acc);font-size:22px;padding-left:4px">+</span></div>`).join('')
+  const sw = ui.swap, base = S.exercises.filter(e => !e.legacy && !(sw && e.id === sw.ex.id) && areaOk(e, ui.pickArea) && catOk(e, ui.pickCat) && (!q || e.name.toLowerCase().includes(q)));
+  let list = base.filter(e => ui.pickFilter === 'Alle' || e.muscle === ui.pickFilter), note = '';
+  if (sw && !list.length && !q) {   // kein zweites Gerät mit diesem Hauptmuskel: Geräte zeigen, die ihn mittrainieren
+    list = base.filter(e => (e.sec || []).includes(ui.pickFilter));
+    if (list.length) note = `<div class="small muted" style="padding:8px 0">Kein weiteres Gerät mit Hauptmuskel ${esc(ui.pickFilter)}. Diese trainieren ihn mit:</div>`;
+  }
+  // Beim Tauschen: ähnlichste zuerst (gleiche Nebenmuskeln), bereits eingeplante Übungen ans Ende
+  const inUse = e => sw && sw.used.includes(e.id) ? 1 : 0;
+  const diff = e => { if (!sw) return 0; const a = sw.ex.sec || [], b = e.sec || []; return a.filter(m => !b.includes(m)).length + b.filter(m => !a.includes(m)).length; };
+  $('#pickList').innerHTML = note + list
+    .sort((a, b) => inUse(a) - inUse(b) || diff(a) - diff(b) || a.name.localeCompare(b.name, 'de'))
+    .map(e => `<div class="item" data-a="pickEx" data-x="${e.id}"><div class="grow"><div>${esc(e.name)}</div><div class="muted small">${exSub(e)}${inUse(e) ? ' · schon eingeplant' : ''}</div></div>${photoBtn(e)}${videoBtn(e)}<span style="color:var(--acc);font-size:22px;padding-left:4px">${sw ? '⇄' : '+'}</span></div>`).join('')
     || `<div class="empty">Nichts gefunden.</div>`;
 }
 
@@ -1329,7 +1352,7 @@ const A = {
   exMenu: el => {
     const i = +el.dataset.e, c = S.current;
     menu([
-      ['Übung tauschen', () => pickExercise(id => { closeSheet(); c.entries[i] = makeEntry(id, c.entries[i].t); save(); renderWorkout(); }, 'Übung tauschen')],
+      ['Übung tauschen', () => pickExercise(id => { closeSheet(); swapEntry(c, i, id); save(); renderWorkout(); }, 'Übung tauschen', { exId: c.entries[i].exId, used: c.entries.map(e => e.exId) })],
       ['Nach oben', () => { move(c.entries, i, -1); save(); renderWorkout(); }],
       ['Nach unten', () => { move(c.entries, i, 1); save(); renderWorkout(); }],
       ['Verlauf ansehen', () => openSheet(exDetailHTML(c.entries[i].exId))],
@@ -1391,7 +1414,7 @@ const A = {
   itemMenu: el => {
     const d = curDay(), i = +el.dataset.i;
     menu([
-      ['Übung tauschen', () => pickExercise(id => { d.items[i] = Object.assign({ sets: 3, repMin: 8, repMax: 12, rir: 2, rest: 120, minutes: 15, level: 8 }, d.items[i], { exId: id }); save(); closeSheet(); render(); }, 'Übung tauschen')],
+      ['Übung tauschen', () => pickExercise(id => { d.items[i] = Object.assign({ sets: 3, repMin: 8, repMax: 12, rir: 2, rest: 120, minutes: 15, level: 8 }, d.items[i], { exId: id }); save(); closeSheet(); render(); }, 'Übung tauschen', { exId: d.items[i].exId, used: d.items.map(x => x.exId) })],
       ['Verlauf ansehen', () => openSheet(exDetailHTML(d.items[i].exId))],
       ['Entfernen', () => { d.items.splice(i, 1); save(); render(); }, true],
     ]);
