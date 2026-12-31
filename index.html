@@ -181,6 +181,7 @@ textarea{font:inherit;font-size:16px;color:var(--tx);background:var(--bg3);borde
 .sgrid{display:grid;grid-template-columns:30px 1fr 64px 52px 46px 40px;gap:6px;align-items:center}
 .sgrid.h{font-size:11px;color:var(--tx3);font-weight:600;text-transform:uppercase;margin:8px 0 4px;letter-spacing:.3px}
 .sgrid.h span{text-align:center}
+.sgrid.k{grid-template-columns:30px 1fr 90px 40px}
 .sgrid.c{grid-template-columns:30px 1fr 72px 72px 40px}
 .srow{padding:4px 0;border-radius:10px}
 .srow input{text-align:center;padding:8px 2px;font-weight:600}
@@ -471,7 +472,18 @@ const weekStart = (t = Date.now()) => { const d = new Date(t); d.setHours(0,0,0,
 
 const STRENGTH_MUSCLES = ['Brust','Rücken','Schultern','Bizeps','Trizeps','Unterarme','Quadrizeps','Beinbeuger','Gesäß','Waden','Bauch','Unterer Rücken'];
 const MUSCLES = [...STRENGTH_MUSCLES, 'Variabel', 'Cardio'];
-const EQUIP = ['Maschine','Scheibenmaschine','Kabelzug','Freihantel-Station','Bank','Cardiogerät'];
+const EQUIP = ['Maschine','Scheibenmaschine','Kabelzug','Freihantel-Station','Bank','Cardiogerät','Körpergewicht','Körpergewicht (Halten)'];
+/* Calisthenics: Wiederholungen mit optionalem Zusatzgewicht; „Halten“ = Sekunden (gespeichert in r) */
+const isHold = ex => !!ex && ex.equip === 'Körpergewicht (Halten)';
+const isBw = ex => !!ex && (ex.equip === 'Körpergewicht' || isHold(ex));
+const bodyKg = () => { const b = (S.body || []).filter(x => x.kg); return b.length ? b[b.length - 1].kg : 80; };
+/* Vergleichswert eines Satzes: geschätztes 1RM, bei Körpergewicht Wdh. (Zusatzgewicht umgerechnet), beim Halten Sekunden */
+const setScore = (ex, s) => isHold(ex) ? (s.r || 0) : isBw(ex) ? (s.w > 0 && s.r > 0 ? 30 * ((1 + s.w / bodyKg()) * (1 + s.r / 30) - 1) : (s.r || 0)) : e1rm(s.w, s.r, s.rir);
+const scoreLabel = ex => isCardio(ex) ? 'höchste Stufe' : isHold(ex) ? 'längste Haltezeit (s)' : isBw(ex) ? 'meiste Wdh. pro Satz' : 'geschätztes 1RM (kg)';
+const fmtSet = (ex, s) => isHold(ex) ? `${s.r} s` : isBw(ex) ? (s.w > 0 ? `+${fmtN(s.w)} kg × ${s.r}` : `${s.r} Wdh.`) : `${fmtN(s.w)}×${s.r}`;
+/* Startwerte für neu gewählte Übungen; beim Tauschen nur, wenn zwischen Wdh. und Sekunden gewechselt wird */
+const kindT = id => { const ex = exById(id); return isHold(ex) ? { repMin: 20, repMax: 40, rest: 60 } : isBw(ex) ? { repMin: 8, repMax: 15, rest: 90 } : {}; };
+const swapT = (from, to) => { const a = isHold(exById(from)), b = isHold(exById(to)); return a === b ? {} : b ? { repMin: 20, repMax: 40 } : { repMin: 8, repMax: 12 }; };
 const isCardio = ex => !!ex && ex.muscle === 'Cardio';
 /* Standardwerte für neue Übungen im Plan bzw. Training */
 const DEF_T = () => ({ sets: 3, repMin: 8, repMax: 12, rir: 2, rest: S.settings.rest, minutes: 15, level: 8 });
@@ -500,6 +512,51 @@ const DEV_CAT = {
   latzug_ug:'Rücken', rudern_ug:'Rücken', brust_eng:'Brust', nacken_eng:'Schultern',
   kabel_curl:'Arme', kabel_hammer:'Arme', kabel_trizeps:'Arme', kabel_unterarm:'Arme', kabel_rotation:'Core',
 };
+const MUSCLE_CAT = { 'Brust':'Brust', 'Rücken':'Rücken', 'Unterer Rücken':'Rücken', 'Schultern':'Schultern', 'Bizeps':'Arme', 'Trizeps':'Arme', 'Unterarme':'Arme', 'Quadrizeps':'Beine', 'Beinbeuger':'Beine', 'Gesäß':'Beine', 'Waden':'Beine', 'Bauch':'Core' };
+/* Calisthenics: [id, Name, Muskel, Nebenmuskeln, Halten?, MuscleWiki-Seite, schwerere Variante, Kurzanleitung] */
+const BW_EX = [
+  ['bw_liege_hoch','Liegestütze erhöht','Brust',['Trizeps','Schultern'],0,'incline-push-up','bw_liege','Hände auf Bank oder Kasten: leichter als am Boden. Körper bleibt gerade.'],
+  ['bw_liege','Liegestütze','Brust',['Trizeps','Schultern'],0,'push-up','bw_liege_fuss','Hände etwas breiter als die Schultern, Körper gerade, Brust bis knapp über den Boden.'],
+  ['bw_liege_fuss','Liegestütze, Füße erhöht','Brust',['Schultern','Trizeps'],0,'decline-push-up','bw_liege_archer','Füße auf eine Bank, Bauch anspannen, nicht ins Hohlkreuz fallen.'],
+  ['bw_liege_archer','Archer-Liegestütze','Brust',['Trizeps','Schultern'],0,'','','Hände sehr breit. Zu einer Seite absenken, der andere Arm bleibt gestreckt. Wdh. pro Seite.'],
+  ['bw_liege_diamant','Diamant-Liegestütze','Trizeps',['Brust','Schultern'],0,'diamond-push-ups','bw_dips','Hände unter der Brust eng zusammen, Ellbogen nah am Körper.'],
+  ['bw_bankdips','Dips an der Bank','Trizeps',['Schultern'],0,'bench-dips','bw_dips','Hände hinter dir auf der Bank, Ellbogen nach hinten beugen. Nur so tief, wie es die Schulter gut mitmacht.'],
+  ['bw_dips','Dips am Barren','Trizeps',['Brust','Schultern'],0,'parralel-bar-dips','','Schultern unten halten, bis etwa 90 Grad im Ellbogen absenken. Vorgelehnt trainierst du mehr Brust.'],
+  ['bw_pike','Pike-Liegestütze','Schultern',['Trizeps'],0,'','bw_pike_hoch','Hüfte hoch, Körper als umgedrehtes V. Den Kopf zwischen den Händen Richtung Boden senken.'],
+  ['bw_pike_hoch','Pike-Liegestütze, Füße erhöht','Schultern',['Trizeps'],0,'elevated-pike-press','bw_handstand','Wie Pike-Liegestütze, aber die Füße stehen auf einer Bank.'],
+  ['bw_handstand','Handstand-Liegestütze an der Wand','Schultern',['Trizeps'],0,'','','Im Handstand an der Wand langsam absenken und hochdrücken. Nur, wenn du den Handstand sicher hältst.'],
+  ['bw_rudern','Rudern an der Stange (Inverted Row)','Rücken',['Bizeps'],0,'inverted-row','bw_klimm_neg','Unter einer hüfthohen Stange hängen, Körper gerade, Brust zur Stange ziehen. Je flacher der Körper, desto schwerer.'],
+  ['bw_klimm_neg','Negative Klimmzüge','Rücken',['Bizeps','Unterarme'],0,'','bw_klimm','Oben starten (hochspringen oder Kasten) und in 3–5 Sekunden kontrolliert ablassen.'],
+  ['bw_chinup','Klimmzüge im Untergriff (Chin-ups)','Rücken',['Bizeps','Unterarme'],0,'chin-ups','bw_klimm','Handflächen zeigen zu dir, schulterbreit greifen. Kinn über die Stange.'],
+  ['bw_klimm','Klimmzüge','Rücken',['Bizeps','Unterarme'],0,'pull-ups','','Handflächen zeigen nach vorn. Aus dem gestreckten Hang ohne Schwung hochziehen.'],
+  ['bw_muscleup','Muscle-ups','Rücken',['Brust','Trizeps','Bizeps'],0,'','','Explosiver Klimmzug bis über die Stange, dann hochdrücken. Vorher sollten etwa 10 Klimmzüge und 10 Dips sauber klappen.'],
+  ['bw_curl','Bizeps-Curls an der Stange','Bizeps',['Unterarme'],0,'bodyweight-inverted-curl','bw_chinup','Unter einer hüfthohen Stange im Untergriff hängen, nur die Ellbogen beugen.'],
+  ['bw_hang','Hängen an der Stange (Dead Hang)','Unterarme',['Rücken'],1,'dead-hang','','Mit gestreckten Armen ruhig hängen.'],
+  ['bw_frontlever','Front Lever, angehockt','Rücken',['Bauch','Unterarme'],1,'','','An der Stange hängen, Knie anhocken und den Rücken waagerecht halten, Arme gestreckt.'],
+  ['bw_planche','Planche, angehockt','Schultern',['Brust','Trizeps','Bauch'],1,'','','Auf den Händen nach vorn lehnen, Knie anhocken, Füße vom Boden lösen, Arme gestreckt.'],
+  ['bw_knie','Kniebeugen','Quadrizeps',['Gesäß'],0,'bodyweight-squat','bw_bulgar','Füße schulterbreit, Fersen bleiben am Boden, so tief wie sauber möglich.'],
+  ['bw_sprung','Sprungkniebeugen','Quadrizeps',['Gesäß','Waden'],0,'','','Aus der Kniebeuge explosiv abspringen und weich landen.'],
+  ['bw_ausfall','Ausfallschritte','Quadrizeps',['Gesäß','Beinbeuger'],0,'forward-lunges','bw_bulgar','Großer Schritt nach vorn, hinteres Knie knapp über den Boden. Wdh. pro Bein.'],
+  ['bw_bulgar','Bulgarische Kniebeugen','Quadrizeps',['Gesäß','Beinbeuger'],0,'bulgarian-split-squat','bw_pistol','Hinterer Fuß auf einer Bank, vorn einbeinig beugen. Wdh. pro Bein.'],
+  ['bw_pistol','Einbeinige Kniebeugen (Pistol Squats)','Quadrizeps',['Gesäß'],0,'bodyweight-single-leg-squat','','Freies Bein nach vorn strecken. Zum Üben festhalten oder auf eine Bank setzen. Wdh. pro Bein.'],
+  ['bw_wallsit','Wandsitzen','Quadrizeps',['Gesäß'],1,'wall-sit','','Rücken an der Wand, Knie etwa 90 Grad.'],
+  ['bw_bruecke','Glute Bridge','Gesäß',['Beinbeuger'],0,'glute-bridge','bw_bruecke_ein','Rückenlage, Füße aufgestellt. Hüfte heben und oben kurz anspannen.'],
+  ['bw_bruecke_ein','Glute Bridge einbeinig','Gesäß',['Beinbeuger'],0,'single-leg-glute-bridge','','Wie die Glute Bridge, ein Bein bleibt in der Luft. Wdh. pro Bein.'],
+  ['bw_nordic','Nordic Curls','Beinbeuger',['Gesäß'],0,'nordic-hamstring-curl','','Im Kniestand die Füße fixieren und den Körper langsam nach vorn ablassen, mit den Händen abfangen. Sehr intensiv, mit wenigen Wdh. beginnen.'],
+  ['bw_wade','Wadenheben','Waden',[],0,'calf-raises','bw_wade_ein','Fußballen auf einer Stufe, Fersen tief absenken und ganz hochdrücken.'],
+  ['bw_wade_ein','Wadenheben einbeinig','Waden',[],0,'bodyweight-single-leg-calf-raise','','Wie Wadenheben, aber auf einem Bein. Wdh. pro Bein.'],
+  ['bw_plank','Plank (Unterarmstütz)','Bauch',['Unterer Rücken'],1,'forearm-plank','bw_hollow','Ellbogen unter den Schultern, Körper gerade, Gesäß und Bauch fest.'],
+  ['bw_seitstuetz','Seitstütz','Bauch',['Gesäß'],1,'','','Auf einem Unterarm, Hüfte oben halten. Zeit pro Seite.'],
+  ['bw_hollow','Hollow Hold','Bauch',[],1,'','bw_lsit','Rückenlage, unterer Rücken am Boden, Schultern und gestreckte Beine leicht anheben. Leichter mit angezogenen Knien.'],
+  ['bw_lsit','L-Sit','Bauch',['Trizeps','Schultern'],1,'','','Auf Barren oder Boden hochstützen, Beine waagerecht nach vorn. Leichter mit angezogenen Knien.'],
+  ['bw_knieheben','Knieheben im Hang','Bauch',['Unterarme'],0,'hanging-knee-raises','bw_beinheben','An der Stange hängen, Knie zur Brust ziehen, ohne Schwung.'],
+  ['bw_beinheben','Beinheben im Hang','Bauch',['Unterarme'],0,'','','An der Stange hängen, gestreckte Beine mindestens bis zur Waagerechten heben.'],
+  ['bw_situp','Sit-ups','Bauch',[],0,'bodyweight-situp','bw_knieheben','Knie gebeugt, Wirbel für Wirbel aufrollen, nicht am Kopf ziehen.'],
+  ['bw_climber','Mountain Climbers','Bauch',['Schultern','Quadrizeps'],0,'','','Im Liegestütz abwechselnd die Knie zügig zur Brust ziehen. Wdh. pro Bein.'],
+  ['bw_superman','Superman','Unterer Rücken',['Gesäß'],0,'supermans','','Bauchlage, Arme und Beine gleichzeitig anheben und kurz halten.'],
+  ['bw_burpee','Burpees','Quadrizeps',['Brust','Schultern','Trizeps'],0,'','','Kniebeuge, zurück in den Liegestütz, Liegestütz, vorspringen, Strecksprung.'],
+];
+const BW_NEXT = Object.fromEntries(BW_EX.filter(e => e[6]).map(e => [e[0], e[6]]));
 const DEFAULT_EX = [
   // Brust
   ['brustpresse','HN Brustpresse','Brust','Maschine',5,['Trizeps','Schultern'],'3016',[AB]],
@@ -589,7 +646,8 @@ const DEFAULT_EX = [
   ['cardio_cross','HN Crosstrainer','Cardio','Cardiogerät',1,[],'',[AC]],
   ['cardio_lauf','HN Laufband','Cardio','Cardiogerät',1,[],'',[AC]],
   ['cardio_ruder','HN Rudergerät','Cardio','Cardiogerät',1,[],'',[AC]],
-].map(([id,name,muscle,equip,inc,sec,g80,area]) => ({id,name,muscle,equip,inc,sec,g80,area:area||[],hn:!!area,cat:DEV_CAT[id]||null,custom:false}));
+].concat(BW_EX.map(([id,name,muscle,sec,hold]) => [id,name,muscle,hold ? 'Körpergewicht (Halten)' : 'Körpergewicht',2.5,sec,'']))
+  .map(([id,name,muscle,equip,inc,sec,g80,area]) => ({id,name,muscle,equip,inc,sec,g80,area:area||[],hn:!!area,cat:DEV_CAT[id]||(id.startsWith('bw_') ? MUSCLE_CAT[muscle] : null),custom:false}));
 const areaLabel = ex => (ex.area || []).map(a => AREA_SHORT[a] || a).join(' / ');
 /* Standort im Studio als Badge, z. B. „📍 Basic Bereich“ – leer, wenn das Gerät keinem Bereich zugeordnet ist */
 const AREA_FULL = { [AB]: 'Basic Bereich', [AF]: 'Freihantelbereich', [AU]: 'Functionalbereich', [AC]: 'Cardiobereich' };
@@ -692,13 +750,13 @@ const HN_MAP = {
 function planToHN(p) {
   let n = 0;
   p.days.forEach(day => day.items.forEach(it => {
-    const ex = exById(it.exId); if (ex.hn || ex.custom) return;
+    const ex = exById(it.exId); if (ex.hn || ex.custom || isBw(ex)) return;
     const alts = HN_MAP[it.exId]; if (!alts) return;
     it.exId = alts.find(a => !day.items.some(o => o.exId === a)) || alts[0]; n++;
   }));
   return n;
 }
-const planNonHN = p => p.days.reduce((a, d) => a + d.items.filter(i => { const e = exById(i.exId); return !e.hn && !e.custom; }).length, 0);
+const planNonHN = p => p.days.reduce((a, d) => a + d.items.filter(i => { const e = exById(i.exId); return !e.hn && !e.custom && !isBw(e); }).length, 0);
 const G80_BASE = 'https://gym80.de/wp-content/uploads/';
 const imgsFor = ex => ex.img ? [ex.img] : (G80_IMG[ex.g80] || []).map(p => G80_BASE + p);
 const allImgUrls = () => [...new Set(S.exercises.flatMap(imgsFor))];
@@ -723,6 +781,7 @@ const MW = {
   latzug_ug:'machine-pulldown', rudern_ug:'machine-neutral-row', brust_eng:'machine-chest-press', nacken_eng:'machine-overhand-overhead-press',
   kabel_curl:'cable-bar-curl', kabel_hammer:'cable-rope-hammer-curl', kabel_trizeps:'cable-rope-pushdown', kabel_unterarm:'cable-wrist-curl', kabel_rotation:'cable-wood-chopper',
 };
+BW_EX.forEach(e => { if (e[5]) MW[e[0]] = e[5]; });
 const mwUrl = ex => MW[ex.id] ? MW_BASE + MW[ex.id] : null;
 const videoBtn = ex => mwUrl(ex) ? `<a class="iconbtn vidbtn" href="${mwUrl(ex)}" target="_blank" rel="noopener" aria-label="Video-Anleitung (MuscleWiki)">▶︎</a>` : '';
 
@@ -750,6 +809,14 @@ const TEMPLATES = {
     ['Bauch',[['crunch_masch',3,10,15,2,75],['bauch_liegend',3,10,15,2,75],['kabel_rotation',3,12,15,2,60],['crunch_masch2',2,12,15,1,60]]],
     ['Arme',[['latzug_ug',3,8,12,2,90],['brust_eng',3,8,12,2,90],['kabel_curl',3,10,12,1,75],['kabel_trizeps',3,10,12,1,75],['kabel_hammer',2,10,15,1,60],['kabel_unterarm',3,12,15,1,60]]],
   ]},
+  calis: { name:'Calisthenics', desc:'Training mit dem eigenen Körpergewicht · ohne Geräte, nur Stange, Barren und Bank', days:[
+    ['Calisthenics Ganzkörper',[['bw_klimm',3,5,10,2,120],['bw_dips',3,6,12,2,120],['bw_knie',3,15,25,2,90],['bw_rudern',3,8,12,2,90],['bw_liege',3,10,20,2,90],['bw_ausfall',2,10,15,2,75],['bw_plank',3,30,60,0,60]]],
+    ['Calisthenics Drücken',[['bw_dips',3,6,12,2,120],['bw_pike',3,6,12,2,120],['bw_liege_fuss',3,8,15,2,90],['bw_liege',3,10,20,1,90],['bw_liege_diamant',2,8,15,1,75],['bw_bankdips',2,10,15,1,60]]],
+    ['Calisthenics Ziehen',[['bw_klimm',4,5,10,2,150],['bw_chinup',3,5,10,2,120],['bw_rudern',3,8,15,2,90],['bw_curl',3,8,12,1,75],['bw_superman',3,12,20,1,60],['bw_hang',2,20,60,0,60]]],
+    ['Calisthenics Beine',[['bw_bulgar',3,8,12,2,120],['bw_knie',3,15,25,2,90],['bw_nordic',3,3,8,2,120],['bw_bruecke_ein',3,10,15,1,75],['bw_sprung',3,8,12,2,90],['bw_wade_ein',3,12,20,1,60],['bw_wallsit',2,30,60,0,60]]],
+    ['Calisthenics Core',[['bw_knieheben',3,8,15,2,75],['bw_hollow',3,15,40,0,60],['bw_situp',3,12,20,1,60],['bw_seitstuetz',2,20,45,0,45],['bw_climber',3,15,30,1,60],['bw_plank',2,30,60,0,60]]],
+    ['Calisthenics Skills',[['bw_muscleup',3,1,5,1,180],['bw_handstand',3,3,8,2,150],['bw_frontlever',3,5,20,0,120],['bw_planche',3,5,20,0,120],['bw_pistol',3,3,8,2,120],['bw_lsit',3,10,30,0,90]]],
+  ]},
 };
 /* Kurzanleitung für Übungen, die sich nicht aus dem Gerät ergeben */
 const HOW = {
@@ -759,6 +826,7 @@ const HOW = {
   kabel_unterarm:'Rolle ganz unten, Einzelgriff, Rücken zum Gerät. Handfläche nach oben, nur das Handgelenk beugen. Wdh. pro Arm.',
   kabel_rotation:'Rolle oben, seitlich zum Gerät stehen. Mit fast gestreckten Armen schräg nach unten ziehen, Rumpf dreht mit. Wdh. pro Seite.',
 };
+BW_EX.forEach(e => { HOW[e[0]] = e[7]; });
 
 /* ============ State ============ */
 function freshState() {
@@ -801,8 +869,9 @@ function migrate(d) {
 }
 /* Zusatztrainings „Bauch“ und „Arme“ einmalig anlegen; extra = erscheint im Training-Tab zusätzlich zum aktiven Plan */
 function addExtraPlan(d) {
-  if (d.settings.extraPlan) return d;
-  d.plans.push({ ...planFromTemplate('bauch_arme'), extra: true }); d.settings.extraPlan = 1;
+  const n = d.settings.extraPlan || 0;   // Stand der einmaligen Zusatzpläne: gelöschte kommen nicht wieder
+  if (n < 1) d.plans.push({ ...planFromTemplate('bauch_arme'), extra: true });
+  if (n < 2) { d.plans.push({ ...planFromTemplate('calis'), extra: true }); d.settings.extraPlan = 2; }
   return d;
 }
 function load() {
@@ -833,8 +902,25 @@ function lastPerf(exId, beforeWorkoutId) {
   }
   return null;
 }
+/* Körpergewicht: mehr Wdh. bzw. Sekunden, danach Zusatzgewicht oder die schwerere Variante */
+function suggestBw(ex, t) {
+  const last = lastPerf(ex.id), hold = isHold(ex), un = hold ? 'Sek.' : 'Wdh.', step = hold ? 5 : 1;
+  const sets = last ? last.sets.filter(s => s.r > 0) : [];
+  if (!sets.length) return { w: null, r: t.repMin, cls: '', text: hold ? `Erstes Mal: Halte sauber, Ziel <b>${t.repMin}–${t.repMax} Sek.</b>` : `Erstes Mal: Ziel <b>${t.repMin}–${t.repMax} saubere Wdh.</b> bei RIR ${t.rir}.` };
+  const topW = Math.max(...sets.map(s => s.w || 0)), reps = sets.filter(s => (s.w || 0) === topW).map(s => s.r), minR = Math.min(...reps), w = topW || null, plus = topW ? ` mit +${fmtKg(topW)}` : '';
+  if (reps.length >= Math.min(t.sets, sets.length) && minR >= t.repMax) {
+    const nx = BW_NEXT[ex.id] ? `die schwerere Variante <b>${esc(exById(BW_NEXT[ex.id]).name)}</b>` : '';
+    const alt = [hold ? '' : 'etwas Zusatzgewicht', nx].filter(Boolean).join(' oder ');
+    return { w, r: minR + step, cls: 'up', text: `↑ Letztes Mal alle Sätze ≥ ${t.repMax} ${un} → versuche <b>${minR + step}+ ${un}</b>${plus}${alt ? (!hold && nx ? ', ' : ' oder ') + alt : ''}` };
+  }
+  const easy = Object.keys(BW_NEXT).find(k => BW_NEXT[k] === ex.id);
+  if (reps.every(r => r < t.repMin - step) && easy && !topW) return { w, r: minR + step, cls: 'down', text: `↓ Unter dem Zielbereich – Ziel <b>${minR + step}+ ${un}</b> oder die leichtere Variante <b>${esc(exById(easy).name)}</b>` };
+  const target = Math.min(t.repMax, minR + step);
+  return { w, r: target, cls: '', text: `→ Ziel: <b>${target}+ ${un}</b> pro Satz${plus}` };
+}
 function suggest(exId, t) {
   const ex = exById(exId), inc = ex.inc || 0;
+  if (isBw(ex)) return suggestBw(ex, t);
   const last = lastPerf(exId);
   if (!last) return { w: null, r: t.repMax, cls: '', text: `Erstes Mal: Wähle ein Gewicht, mit dem du <b>${t.repMin}–${t.repMax} Wdh.</b> bei RIR ${t.rir} schaffst.` };
   const sets = last.sets.filter(s => s.r != null);
@@ -858,7 +944,7 @@ function suggest(exId, t) {
 }
 function bestE1rm(exId, excludeId) {
   let b = 0;
-  S.workouts.forEach(w => { if (w.id === excludeId) return; w.entries.forEach(e => { if (e.exId === exId) e.sets.forEach(s => { b = Math.max(b, e1rm(s.w, s.r, s.rir)); }); }); });
+  S.workouts.forEach(w => { if (w.id === excludeId) return; w.entries.forEach(e => { if (e.exId === exId) e.sets.forEach(s => { b = Math.max(b, setScore(exById(exId), s)); }); }); });
   return b;
 }
 
@@ -1010,37 +1096,37 @@ function vDayEdit() {
       ${isCardio(ex) ? `<div class="pgrid" style="grid-template-columns:1fr 1fr">
         <div><label>Minuten</label><input inputmode="decimal" data-f="item" data-k="minutes" data-i="${i}" value="${fmtN(num(it.minutes) ?? 15)}"></div>
         <div><label>Stufe</label><input inputmode="decimal" data-f="item" data-k="level" data-i="${i}" value="${fmtN(num(it.level) ?? 8)}"></div>
-      </div></div>` : `<div class="pgrid">
+      </div></div>` : `<div class="pgrid"${isHold(ex) ? ' style="grid-template-columns:repeat(4,1fr)"' : ''}>
         <div><label>Sätze</label><input inputmode="numeric" data-f="item" data-k="sets" data-i="${i}" value="${it.sets}"></div>
-        <div><label>Min Wdh</label><input inputmode="numeric" data-f="item" data-k="repMin" data-i="${i}" value="${it.repMin}"></div>
-        <div><label>Max Wdh</label><input inputmode="numeric" data-f="item" data-k="repMax" data-i="${i}" value="${it.repMax}"></div>
-        <div><label>RIR</label><input inputmode="numeric" data-f="item" data-k="rir" data-i="${i}" value="${it.rir}"></div>
+        <div><label>${isHold(ex) ? 'Min Sek' : 'Min Wdh'}</label><input inputmode="numeric" data-f="item" data-k="repMin" data-i="${i}" value="${it.repMin}"></div>
+        <div><label>${isHold(ex) ? 'Max Sek' : 'Max Wdh'}</label><input inputmode="numeric" data-f="item" data-k="repMax" data-i="${i}" value="${it.repMax}"></div>
+        ${isHold(ex) ? '' : `<div><label>RIR</label><input inputmode="numeric" data-f="item" data-k="rir" data-i="${i}" value="${it.rir}"></div>`}
         <div><label>Pause s</label><input inputmode="numeric" data-f="item" data-k="rest" data-i="${i}" value="${it.rest}"></div>
       </div></div>`}`;
   });
   if (!d.items.length) h += `<div class="card empty">Noch keine Übungen.</div>`;
   h += `<button class="btn block" data-a="addItem">+ Übung hinzufügen</button>
-    <p class="tiny muted" style="margin-top:14px">RIR = Reps in Reserve: wie viele Wiederholungen du am Satzende noch geschafft hättest. Erreichst du in allen Sätzen die Max-Wdh., schlägt die App beim nächsten Mal mehr Gewicht vor.</p>`;
+    <p class="tiny muted" style="margin-top:14px">RIR = Reps in Reserve: wie viele Wiederholungen du am Satzende noch geschafft hättest. Erreichst du in allen Sätzen die Max-Wdh., schlägt die App beim nächsten Mal mehr Gewicht vor, bei Körpergewichtsübungen mehr Wiederholungen oder eine schwerere Variante.</p>`;
   return h;
 }
 
 /* ---------- Übungen ---------- */
 function exHistory(exId) {
   const out = [];
-  const cardio = isCardio(exById(exId));
+  const ex = exById(exId), cardio = isCardio(ex);
   S.workouts.forEach(w => w.entries.forEach(e => { if (e.exId === exId && e.sets.length) {
     if (cardio) {   // Cardio: y = höchste Stufe, dazu Minuten gesamt
       const lvl = Math.max(...e.sets.map(s => s.lvl || 0));
       return out.push({ t: w.start, sets: e.sets, e1: lvl, min: e.sets.reduce((a, s) => a + (s.min || 0), 0), vol: 0 });
     }
-    const best = e.sets.reduce((b, s) => e1rm(s.w, s.r, s.rir) > e1rm(b.w, b.r, b.rir) ? s : b, e.sets[0]);
-    out.push({ t: w.start, sets: e.sets, best, e1: e1rm(best.w, best.r, best.rir), vol: e.sets.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0) });
+    const best = e.sets.reduce((b, s) => setScore(ex, s) > setScore(ex, b) ? s : b, e.sets[0]);
+    out.push({ t: w.start, sets: e.sets, best, e1: setScore(ex, best), vol: e.sets.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0) });
   }}));
   return out;
 }
 /* Filter nach Trainingsbereich: 'Alle' | 'HN' (nur Heilbronn) | einer der AREAS */
-const areaOk = (e, f) => !f || f === 'Alle' || (f === 'HN' ? !!e.hn : (e.area || []).includes(f));
-const areaChips = (cur, action) => `<div class="chips area">${[['Alle', 'Alle Studios'], ['HN', '📍 Nur HN'], ...AREAS.map(a => [a, AREA_SHORT[a]])]
+const areaOk = (e, f) => !f || f === 'Alle' || (f === 'BW' ? isBw(e) : f === 'HN' ? !!e.hn : (e.area || []).includes(f));
+const areaChips = (cur, action) => `<div class="chips area">${[['Alle', 'Alle Studios'], ['HN', '📍 Nur HN'], ['BW', '🤸 Calisthenics'], ...AREAS.map(a => [a, AREA_SHORT[a]])]
   .map(([k, l]) => `<button class="chip ${(cur || 'Alle') === k ? 'on' : ''}" data-a="${action}" data-k="${k}">${l}</button>`).join('')}</div>`;
 /* Filter nach Gerätekategorie: 'Alle' | eine der CATS */
 const catOk = (e, f) => !f || f === 'Alle' || e.cat === f;
@@ -1104,18 +1190,18 @@ function noteFormHTML(id, from) {
 function exDetailHTML(id) {
   const e = exById(id), hist = exHistory(id), cardio = isCardio(e);
   const best = hist.reduce((b, x) => x.e1 > (b ? b.e1 : 0) ? x : b, null);
-  let h = `<h2 style="margin-top:6px">${esc(e.name)}</h2><div class="muted small" style="margin-bottom:12px">${esc(e.muscle)}${e.sec && e.sec.length ? ' (+ ' + e.sec.join(', ') + ')' : ''} · ${esc(e.equip)}${cardio ? ' · Stufe + Minuten' : ' · Steigerung ' + fmtKg(e.inc)}${areaBadge(e) ? `<div style="margin-top:6px">${areaBadge(e)}</div>` : ''}</div>
+  let h = `<h2 style="margin-top:6px">${esc(e.name)}</h2><div class="muted small" style="margin-bottom:12px">${esc(e.muscle)}${e.sec && e.sec.length ? ' (+ ' + e.sec.join(', ') + ')' : ''} · ${esc(e.equip)}${cardio ? ' · Stufe + Minuten' : isBw(e) ? '' : ' · Steigerung ' + fmtKg(e.inc)}${areaBadge(e) ? `<div style="margin-top:6px">${areaBadge(e)}</div>` : ''}</div>
     ${imgsFor(e).length ? `<img class="thumb" src="${esc(imgsFor(e)[0])}" alt="" data-a="photo" data-x="${e.id}" onerror="this.remove()">` : ''}
     <div class="imglinks">${imgsFor(e).length ? `<button data-a="photo" data-x="${e.id}">📷 Foto ansehen</button>` : ''}
       ${mwUrl(e) ? `<a class="vid" href="${mwUrl(e)}" target="_blank" rel="noopener">▶︎ Video-Anleitung (MuscleWiki)</a>` : ''}</div>
     <div style="margin-bottom:12px">${noteHTML(e, 'detail')}</div>`;
   if (best && cardio) h += `<div class="stats"><div class="stat"><b>${fmtN(best.e1)}</b><span>Höchste Stufe</span></div>
     <div class="stat"><b>${fmtN(hist.reduce((a, x) => a + x.min, 0))}</b><span>Minuten gesamt</span></div><div class="stat"><b>${hist.length}</b><span>Einheiten</span></div></div>`;
-  else if (best) h += `<div class="stats"><div class="stat"><b>${Math.round(best.e1)}</b><span>Bestes e1RM kg</span></div>
-    <div class="stat"><b>${fmtN(best.best.w)}×${best.best.r}</b><span>Bester Satz</span></div><div class="stat"><b>${hist.length}</b><span>Trainings</span></div></div>`;
-  h += `<div class="card">${chartSVG(hist.map(x => ({ t: x.t, y: x.e1 })), cardio ? 'höchste Stufe' : 'geschätztes 1RM (kg)')}</div>`;
+  else if (best) h += `<div class="stats"><div class="stat"><b>${Math.round(isBw(e) ? best.best.r : best.e1)}</b><span>${isHold(e) ? 'Sek. Bestzeit' : isBw(e) ? 'Wdh. im besten Satz' : 'Bestes e1RM kg'}</span></div>
+    <div class="stat">${isBw(e) ? `<b>${hist.reduce((a, x) => a + x.sets.reduce((b, s) => b + (s.r || 0), 0), 0)}</b><span>${isHold(e) ? 'Sek.' : 'Wdh.'} gesamt</span>` : `<b>${fmtN(best.best.w)}×${best.best.r}</b><span>Bester Satz</span>`}</div><div class="stat"><b>${hist.length}</b><span>Trainings</span></div></div>`;
+  h += `<div class="card">${chartSVG(hist.map(x => ({ t: x.t, y: x.e1 })), scoreLabel(e))}</div>`;
   if (hist.length) h += `<h3 style="margin:14px 0 6px">Letzte Einheiten</h3><div class="list">` + hist.slice(-8).reverse().map(x =>
-    `<div class="item"><div class="grow small"><b>${fmtDate(x.t)}</b><div class="muted">${x.sets.map(s => cardio ? fmtCardio(s) : `${fmtN(s.w)}×${s.r}${s.rir != null ? ' @' + s.rir : ''}`).join(' · ')}</div></div></div>`).join('') + '</div>';
+    `<div class="item"><div class="grow small"><b>${fmtDate(x.t)}</b><div class="muted">${x.sets.map(s => cardio ? fmtCardio(s) : `${fmtSet(e, s)}${s.rir != null ? ' @' + s.rir : ''}`).join(' · ')}</div></div></div>`).join('') + '</div>';
   h += `<div class="row" style="margin-top:14px;gap:8px"><button class="btn sec grow" data-a="editEx" data-x="${id}">Bearbeiten</button>${e.custom ? `<button class="btn danger" data-a="delEx" data-x="${id}">Löschen</button>` : ''}</div>`;
   return h;
 }
@@ -1186,7 +1272,7 @@ function vHist() {
     if (!used.includes(ui.statEx)) ui.statEx = used[0];
     h += `<div class="card"><div class="row between" style="margin-bottom:8px"><h3>Entwicklung</h3><span class="tiny muted">im Zeitraum</span></div>
       <select data-f="statEx" style="margin-bottom:10px">${used.map(id => `<option value="${id}" ${id === ui.statEx ? 'selected' : ''}>${esc(exById(id).name)}</option>`).join('')}</select>
-      ${chartSVG(exHistory(ui.statEx).filter(x => x.t >= from && x.t < toEnd).map(x => ({ t: x.t, y: x.e1 })), isCardio(exById(ui.statEx)) ? 'höchste Stufe' : 'geschätztes 1RM (kg)')}</div>`;
+      ${chartSVG(exHistory(ui.statEx).filter(x => x.t >= from && x.t < toEnd).map(x => ({ t: x.t, y: x.e1 })), scoreLabel(exById(ui.statEx)))}</div>`;
   }
   if (ui.hView === 'kraft' || ui.hView === 'koerper') return h;
   h += `<h2>Trainings <span class="small muted" style="font-weight:500">${fmtDM(from)}–${fmtDM(to)}</span></h2>`;
@@ -1250,9 +1336,9 @@ function histDevices(inR) {
   const st = {}, lastEver = {};
   S.workouts.forEach(w => w.entries.forEach(e => { if (e.sets.length) lastEver[e.exId] = Math.max(lastEver[e.exId] || 0, w.start); }));
   inR.forEach(w => w.entries.forEach(e => { if (!e.sets.length) return;
-    const s = st[e.exId] || (st[e.exId] = { n: 0, sets: 0, vol: 0, maxW: 0, min: 0, lvl: 0, last: 0 });
+    const s = st[e.exId] || (st[e.exId] = { n: 0, sets: 0, vol: 0, maxW: 0, maxR: 0, min: 0, lvl: 0, last: 0 });
     s.n++; s.sets += e.sets.length; s.vol += entryVol(e); s.last = Math.max(s.last, w.start);
-    e.sets.forEach(x => { s.maxW = Math.max(s.maxW, x.w || 0); s.min += x.min || 0; s.lvl = Math.max(s.lvl, x.lvl || 0); }); }));
+    e.sets.forEach(x => { s.maxW = Math.max(s.maxW, x.w || 0); s.maxR = Math.max(s.maxR, x.r || 0); s.min += x.min || 0; s.lvl = Math.max(s.lvl, x.lvl || 0); }); }));
   const hn = S.exercises.filter(e => e.hn && !e.legacy);
   const extra = S.exercises.filter(e => !(e.hn && !e.legacy) && st[e.id]);
   const hnUsed = hn.filter(e => st[e.id]).length;
@@ -1272,9 +1358,9 @@ function histDevices(inR) {
   if (!list.length) h += `<div class="empty small muted" style="padding:14px 0">Keine Geräte für diesen Filter.</div>`;
   list.forEach(e => {
     const s = st[e.id], c = isCardio(e), le = lastEver[e.id];
-    const info = s ? (c ? `${s.n}× · ${fmtN(s.min)} min · max. Stufe ${fmtN(s.lvl)}` : `${s.sets} Sätze · ${s.n}× · max. ${fmtN(s.maxW)} kg · ${fmtVol(s.vol)}`) + ` · zuletzt ${fmtDM(s.last)}`
+    const info = s ? (c ? `${s.n}× · ${fmtN(s.min)} min · max. Stufe ${fmtN(s.lvl)}` : isBw(e) ? `${s.sets} Sätze · ${s.n}× · max. ${s.maxR} ${isHold(e) ? 'Sek.' : 'Wdh.'}` : `${s.sets} Sätze · ${s.n}× · max. ${fmtN(s.maxW)} kg · ${fmtVol(s.vol)}`) + ` · zuletzt ${fmtDM(s.last)}`
       : le ? `<span style="color:var(--tx3)">im Zeitraum nicht genutzt · zuletzt ${fmtDate(le)}</span>` : `<span style="color:var(--acc)">noch nie genutzt</span>`;
-    h += `<div class="item" data-a="exDetail" data-x="${e.id}"><div class="grow"><div>${esc(e.name)} ${e.hn ? '' : '<span class="tiny muted">(nicht HN)</span>'}</div>
+    h += `<div class="item" data-a="exDetail" data-x="${e.id}"><div class="grow"><div>${esc(e.name)} ${e.hn ? '' : isBw(e) ? '' : '<span class="tiny muted">(nicht HN)</span>'}</div>
       <div class="small muted">${e.cat ? `<b>${esc(e.cat)}</b> · ` : ''}${info}</div><div style="margin-top:3px">${areaBadge(e)}</div></div><span class="chev">›</span></div>`;
   });
   return h + `</div></div>`;
@@ -1282,8 +1368,8 @@ function histDevices(inR) {
 function woDetailHTML(id) {
   const w = S.workouts.find(x => x.id === id); if (!w) return '';
   const vol = w.entries.reduce((b, e) => b + e.sets.reduce((c, s) => c + (s.w || 0) * (s.r || 0), 0), 0);
-  return `<h2 style="margin-top:6px">${esc(w.name)}</h2><div class="muted small" style="margin-bottom:12px">${fmtDate(w.start)} · ${new Date(w.start).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} · ${fmtDur((w.end||w.start) - w.start)} · ${Math.round(vol)} kg Volumen${w.locker ? ` · 🔐 Spind ${esc(w.locker)}` : ''}</div>
-    ${w.entries.map(e => { const c = isCardio(exById(e.exId)); return `<div class="card"><b>${c ? '🚴 ' : ''}${esc(exById(e.exId).name)}</b> ${areaBadge(exById(e.exId))}${c ? '' : `<div class="small" style="margin-top:4px">💪 ${[exById(e.exId).muscle, ...(exById(e.exId).sec || [])].map(m => muscleLink(m, w.id)).join(', ')}</div>`}<div class="small muted" style="margin-top:4px">${e.sets.map((s, i) => c ? `${i + 1}. ${fmtCardio(s)}` : `${i + 1}. ${fmtN(s.w)} kg × ${s.r}${s.rir != null ? ' @ RIR ' + s.rir : ''}`).join('<br>')}</div></div>`; }).join('')}
+  return `<h2 style="margin-top:6px">${esc(w.name)}</h2><div class="muted small" style="margin-bottom:12px">${fmtDate(w.start)} · ${new Date(w.start).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} · ${fmtDur((w.end||w.start) - w.start)}${vol ? ` · ${Math.round(vol)} kg Volumen` : ''}${w.locker ? ` · 🔐 Spind ${esc(w.locker)}` : ''}</div>
+    ${w.entries.map(e => { const c = isCardio(exById(e.exId)); return `<div class="card"><b>${c ? '🚴 ' : ''}${esc(exById(e.exId).name)}</b> ${areaBadge(exById(e.exId))}${c ? '' : `<div class="small" style="margin-top:4px">💪 ${[exById(e.exId).muscle, ...(exById(e.exId).sec || [])].map(m => muscleLink(m, w.id)).join(', ')}</div>`}<div class="small muted" style="margin-top:4px">${e.sets.map((s, i) => c ? `${i + 1}. ${fmtCardio(s)}` : `${i + 1}. ${isBw(exById(e.exId)) ? fmtSet(exById(e.exId), s) : `${fmtN(s.w)} kg × ${s.r}`}${s.rir != null ? ' @ RIR ' + s.rir : ''}`).join('<br>')}</div></div>`; }).join('')}
     <button class="btn block" data-a="reopenWo" data-w="${w.id}" style="margin-bottom:10px">✏️ Training bearbeiten</button>
     <button class="btn sec block" data-a="closeSheet" style="margin-bottom:10px">Schließen</button>
     <button class="btn danger block" data-a="delWo" data-w="${w.id}">Training löschen</button>`;
@@ -1426,9 +1512,9 @@ function histStrength(from, toEnd) {
   let h = `<div class="card"><h3 style="margin-bottom:6px">Stillstand</h3>`;
   if (!stall.length) h += `<div class="small muted">Kein Stillstand erkannt. Geprüft werden Übungen mit mindestens 4 Einheiten; gemeldet wird, wenn du dich 3-mal in Folge nicht gesteigert hast.</div>`;
   else h += `<div class="list">` + stall.map(({ ex, st }) => {
-    const alt = S.exercises.filter(e => e.hn && !e.legacy && e.id !== ex.id && e.muscle === ex.muscle).slice(0, 2).map(e => e.name);
-    const tip = st.falling ? 'Deine Leistung fällt ab: eine Woche mit etwa 10 % weniger Gewicht oder weniger Sätzen einplanen.'
-      : st.since >= 5 && alt.length ? `Zeit für einen neuen Reiz, z. B. ${alt.join(' oder ')}.` : 'Gewicht halten und eine Wiederholung mehr anpeilen, sonst eine leichtere Woche einlegen.';
+    const alt = S.exercises.filter(e => (isBw(ex) ? isBw(e) : e.hn) && !e.legacy && e.id !== ex.id && e.muscle === ex.muscle).slice(0, 2).map(e => e.name);
+    const tip = st.falling && isBw(ex) ? 'Deine Leistung fällt ab: eine Woche mit weniger Sätzen einplanen.' : st.falling ? 'Deine Leistung fällt ab: eine Woche mit etwa 10 % weniger Gewicht oder weniger Sätzen einplanen.'
+      : st.since >= 5 && alt.length ? `Zeit für einen neuen Reiz, z. B. ${alt.join(' oder ')}.` : isBw(ex) ? 'Eine längere Pause zwischen den Sätzen oder einen Satz mehr probieren.' : 'Gewicht halten und eine Wiederholung mehr anpeilen, sonst eine leichtere Woche einlegen.';
     return `<div class="item" data-a="exDetail" data-x="${ex.id}"><div class="grow"><div>${esc(ex.name)}</div><div class="small muted">Seit <b>${st.since} Einheiten</b> nicht gesteigert. ${esc(tip)}</div></div><span class="chev">›</span></div>`;
   }).join('') + `</div>`;
   h += `</div><div class="card"><div class="row between" style="margin-bottom:4px"><h3>Bestleistungen</h3><span class="tiny muted">rechts: Trend im Zeitraum</span></div>`;
@@ -1436,7 +1522,7 @@ function histStrength(from, toEnd) {
   h += `<div class="list">` + data.map(x => ({ ...x, rec: x.hist.reduce((b, y) => y.e1 > b.e1 ? y : b, x.hist[0]) })).sort((a, b) => b.rec.t - a.rec.t).map(({ ex, hist, rec }) => {
     const c = isCardio(ex), inP = hist.filter(y => y.t >= from && y.t < toEnd), isNew = hist.length > 1 && rec.t >= from && rec.t < toEnd;
     const top = c ? null : hist.flatMap(y => y.sets).reduce((b, s) => (s.w || 0) > (b.w || 0) || ((s.w || 0) === (b.w || 0) && (s.r || 0) > (b.r || 0)) ? s : b);
-    const txt = c ? `Höchste Stufe <b>${fmtN(rec.e1)}</b>` : `Max. geschätzt <b>${r1(rec.e1)} kg</b> · schwerster Satz ${fmtN(top.w)} kg × ${top.r}`;
+    const txt = c ? `Höchste Stufe <b>${fmtN(rec.e1)}</b>` : isBw(ex) ? `Bester Satz <b>${fmtSet(ex, rec.best)}</b>` : `Max. geschätzt <b>${r1(rec.e1)} kg</b> · schwerster Satz ${fmtN(top.w)} kg × ${top.r}`;
     const f = inP[0], l = inP[inP.length - 1];
     return `<div class="item" data-a="exDetail" data-x="${ex.id}"><div class="grow"><div>${isNew ? '⭐ ' : ''}${esc(ex.name)}</div><div class="small muted">${txt} · ${fmtDate(rec.t)}</div></div>
       ${inP.length > 1 && f.e1 > 0 ? deltaHTML(l.e1, f.e1, !c) : ''}<span class="chev">›</span></div>`;
@@ -1540,7 +1626,7 @@ function utilBestHTML() {
 }
 
 /* ---------- Mehr ---------- */
-const APP_VERSION = 31;
+const APP_VERSION = 32;
 function vMore() {
   const bytes = (localStorage.getItem(KEY) || '').length;
   return `<div class="top"><h1>Mehr</h1><span class="pill">Version ${APP_VERSION}</span></div>
@@ -1562,7 +1648,7 @@ function vMore() {
   <div class="card"><h3 style="margin-bottom:6px">Auf dem iPhone installieren</h3>
     <div class="muted small">In Safari öffnen → Teilen-Symbol → <b>„Zum Home-Bildschirm“</b>. Danach startet die App im Vollbild und funktioniert offline.</div></div>
   <div class="card"><h3 style="margin-bottom:6px">So funktioniert die Progression</h3>
-    <div class="muted small">Jede Übung hat einen Wiederholungsbereich (z.&nbsp;B. 8–12) und ein RIR-Ziel. Schaffst du in allen Sätzen die obere Grenze, schlägt die App beim nächsten Training das Gewicht + Steigerung vor (Double Progression). Sonst: gleiches Gewicht, eine Wiederholung mehr. Liegst du deutlich unter dem Bereich, wird weniger Gewicht empfohlen. Die Kraftkurve nutzt das geschätzte 1RM (Epley, inkl. RIR).<br><br><b>Cardio</b> (Fahrrad, Crosstrainer, Laufband, Rudergerät) planst du mit Minuten und Stufe. Hast du die Zielminuten geschafft, schlägt die App beim nächsten Mal eine Stufe mehr vor.</div></div>
+    <div class="muted small">Jede Übung hat einen Wiederholungsbereich (z.&nbsp;B. 8–12) und ein RIR-Ziel. Schaffst du in allen Sätzen die obere Grenze, schlägt die App beim nächsten Training das Gewicht + Steigerung vor (Double Progression). Sonst: gleiches Gewicht, eine Wiederholung mehr. Liegst du deutlich unter dem Bereich, wird weniger Gewicht empfohlen. Die Kraftkurve nutzt das geschätzte 1RM (Epley, inkl. RIR).<br><br><b>Cardio</b> (Fahrrad, Crosstrainer, Laufband, Rudergerät) planst du mit Minuten und Stufe. Hast du die Zielminuten geschafft, schlägt die App beim nächsten Mal eine Stufe mehr vor.<br><br><b>Calisthenics</b> zählt Wiederholungen oder Sekunden, Zusatzgewicht ist freiwillig. Schaffst du den Zielbereich, schlägt die App mehr Wiederholungen oder eine schwerere Variante vor.</div></div>
   <button class="btn danger block" data-a="reset">Alle Daten löschen</button>
   <p class="tiny muted" style="text-align:center;margin-top:16px">Gym Plan · läuft komplett lokal · keine Konten, kein Server</p>
   <div style="text-align:center;margin-top:22px">${LOGO}</div>
@@ -1585,16 +1671,16 @@ function makeEntry(exId, t) {
       sets: [{ lvl: fmtN(sg.lvl), min: '', done: false }] };
   }
   const sg = suggest(exId, t);
-  return { id: uid(), exId, t, sugg: sg, prev: last ? last.sets.map(s => `${fmtN(s.w)}×${s.r}`) : [],
+  return { id: uid(), exId, t, sugg: sg, prev: last ? last.sets.map(s => fmtSet(exById(exId), s)) : [],
     sets: Array.from({ length: Math.max(1, +t.sets || 1) }, () => ({ w: sg.w != null ? fmtN(sg.w) : '', r: '', rir: '', done: false })) };
 }
 /* Übung im laufenden Training tauschen: Vorgaben bleiben; schon abgehakte Sätze bleiben bei der alten Übung, die neue übernimmt den Rest */
 function swapEntry(c, i, id) {
   const old = c.entries[i], done = old.sets.filter(s => s.done);
-  if (c.edit || !done.length) { c.entries[i] = makeEntry(id, old.t); return; }
+  if (c.edit || !done.length) { c.entries[i] = makeEntry(id, { ...old.t, ...swapT(old.exId, id) }); return; }
   const rest = Math.max(1, old.sets.length - done.length);
   old.sets = done;
-  c.entries.splice(i + 1, 0, makeEntry(id, { ...old.t, sets: rest }));
+  c.entries.splice(i + 1, 0, makeEntry(id, { ...old.t, ...swapT(old.exId, id), sets: rest }));
 }
 function startWorkout(planId, dayId) {
   const p = planById(planId), d = p && p.days.find(x => x.id === dayId);
@@ -1609,7 +1695,7 @@ function reopenWorkout(id) {
   S.current = { id: w.id, planId: w.planId, dayId: w.dayId, name: w.name, start: w.start, timer: null, edit: { end: w.end || w.start }, locker: w.locker || '',
     entries: w.entries.map(e => ({ id: uid(), exId: e.exId, t: fullT(e.t), ...(e.cardio ? { cardio: true } : {}), sugg: {}, prev: [],
       sets: e.sets.map(s => e.cardio ? { lvl: fmtN(s.lvl), min: fmtN(s.min), done: true }
-        : { w: fmtN(s.w), r: String(s.r ?? ''), rir: s.rir != null ? String(s.rir) : '', done: true }) })) };
+        : { w: isBw(exById(e.exId)) && !s.w ? '' : fmtN(s.w), r: String(s.r ?? ''), rir: s.rir != null ? String(s.rir) : '', done: true }) })) };
   closeSheet(); ui.woOpen = true; save(); render();
 }
 /* Display während des Trainings anlassen (Screen Wake Lock); iOS gibt die Sperre beim Verlassen der App selbst frei */
@@ -1635,7 +1721,7 @@ function renderWorkout() {
     <button class="btn sm" data-a="finishWo">${c.edit ? 'Speichern' : 'Fertig'}</button></div><div id="woscroll">
     <div class="card locker"><span>🔐 Spindnummer</span><input data-f="locker" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="Nr." value="${esc(c.locker || '')}" aria-label="Spindnummer (bis zu 5 Ziffern)"></div>`;
   c.entries.forEach((e, ei) => {
-    const ex = exById(e.exId), t = e.t;
+    const ex = exById(e.exId), t = e.t, bw = isBw(ex), hold = isHold(ex);
     if (e.cardio) {
       h += `<div class="card"><div class="row"><div class="grow"><div class="exname">🚴 ${esc(ex.name)}</div>
         <div class="small muted">Ziel: ${fmtN(t.minutes)} min · Stufe ${fmtN(t.level)}</div>${areaBadge(ex) ? `<div style="margin-top:3px">${areaBadge(ex)}</div>` : ''}</div>
@@ -1654,17 +1740,17 @@ function renderWorkout() {
       return;
     }
     h += `<div class="card"><div class="row"><div class="grow"><div class="exname">${esc(ex.name)}</div>
-      <div class="small muted">${t.sets}× ${t.repMin}–${t.repMax} Wdh. · RIR ${t.rir} · Pause ${fmtClock(t.rest)}</div>${areaBadge(ex) ? `<div style="margin-top:3px">${areaBadge(ex)}</div>` : ''}</div>
+      <div class="small muted">${t.sets}× ${t.repMin}–${t.repMax} ${hold ? 'Sek. halten' : `Wdh. · RIR ${t.rir}`} · Pause ${fmtClock(t.rest)}</div>${areaBadge(ex) ? `<div style="margin-top:3px">${areaBadge(ex)}</div>` : ''}</div>
       ${photoBtn(ex)}${videoBtn(ex)}
       <button class="iconbtn" data-a="exMenu" data-e="${ei}">⋯</button></div>
       ${noteHTML(ex, 'wo')}
       ${e.sugg.text ? `<div class="sugg ${e.sugg.cls}">${e.sugg.text}</div>` : ''}
-      <div class="sgrid h"><span>Satz</span><span>Zuletzt</span><span>kg</span><span>Wdh</span><span>RIR</span><span></span></div>`;
+      <div class="sgrid ${hold ? 'k ' : ''}h"><span>Satz</span><span>Zuletzt</span>${hold ? '<span>Sek.</span>' : `<span>${bw ? '+ kg' : 'kg'}</span><span>Wdh</span><span>RIR</span>`}<span></span></div>`;
     e.sets.forEach((s, si) => {
-      h += `<div class="sgrid srow ${s.done ? 'done' : ''}"><span class="sn">${si + 1}</span><span class="prev">${esc(e.prev[si] || '–')}</span>
-        <input inputmode="decimal" data-f="set" data-k="w" data-e="${ei}" data-s="${si}" value="${esc(s.w)}" placeholder="kg">
+      h += `<div class="sgrid ${hold ? 'k ' : ''}srow ${s.done ? 'done' : ''}"><span class="sn">${si + 1}</span><span class="prev">${esc(e.prev[si] || '–')}</span>
+        ${hold ? '' : `<input inputmode="decimal" data-f="set" data-k="w" data-e="${ei}" data-s="${si}" value="${esc(s.w)}" placeholder="${bw ? '–' : 'kg'}">`}
         <input inputmode="numeric" data-f="set" data-k="r" data-e="${ei}" data-s="${si}" value="${esc(s.r)}" placeholder="${e.sugg.r || t.repMax}">
-        <input inputmode="numeric" data-f="set" data-k="rir" data-e="${ei}" data-s="${si}" value="${esc(s.rir)}" placeholder="${t.rir}">
+        ${hold ? '' : `<input inputmode="numeric" data-f="set" data-k="rir" data-e="${ei}" data-s="${si}" value="${esc(s.rir)}" placeholder="${t.rir}">`}
         <button class="chk" data-a="toggleSet" data-e="${ei}" data-s="${si}">✓</button></div>`;
     });
     h += `<div class="row" style="margin-top:8px;gap:8px"><button class="btn ghost sm" data-a="addSet" data-e="${ei}">+ Satz</button>
@@ -1722,12 +1808,12 @@ function finishWorkout() {
   }
   if (!entries.length) { if (confirm('Keine abgeschlossenen Sätze. Training verwerfen?')) { S.current = null; ui.woOpen = false; save(); render(); } return; }
   const w = { id: c.id, planId: c.planId, dayId: c.dayId, name: c.name, start: c.start, end: Date.now(), entries, ...(c.locker ? { locker: c.locker } : {}) };
-  const prs = entries.filter(e => !e.cardio).filter(e => { const b = bestE1rm(e.exId); const now = Math.max(...e.sets.map(s => e1rm(s.w, s.r, s.rir))); return b > 0 && now > b + 0.01; });
+  const prs = entries.filter(e => !e.cardio).filter(e => { const b = bestE1rm(e.exId); const now = Math.max(...e.sets.map(s => setScore(exById(e.exId), s))); return b > 0 && now > b + 0.01; });
   S.workouts.push(w); S.current = null; ui.woOpen = false; save(); render();
   const vol = entries.reduce((b, e) => b + e.sets.reduce((c2, s) => c2 + (s.w || 0) * (s.r || 0), 0), 0);
   openSheet(`<div style="text-align:center;padding:10px 0 4px"><div style="font-size:48px">🏆</div><h2 style="margin:6px 0 2px">Starkes Training!</h2><div class="muted">${esc(w.name)}</div></div>
-    <div class="stats" style="margin-top:14px"><div class="stat"><b>${fmtDur(w.end - w.start)}</b><span>Dauer</span></div><div class="stat"><b>${strSets}</b><span>Sätze</span></div>${carMin ? `<div class="stat"><b>${fmtN(carMin)}</b><span>min Cardio</span></div>` : `<div class="stat"><b>${Math.round(vol)}</b><span>kg Volumen</span></div>`}</div>
-    ${prs.length ? `<div class="card"><div class="pr" style="margin-bottom:6px">⭐ Neue Rekorde (e1RM)</div>${prs.map(e => `<div class="small">${esc(exById(e.exId).name)}</div>`).join('')}</div>` : ''}
+    <div class="stats" style="margin-top:14px"><div class="stat"><b>${fmtDur(w.end - w.start)}</b><span>Dauer</span></div><div class="stat"><b>${strSets}</b><span>Sätze</span></div>${carMin ? `<div class="stat"><b>${fmtN(carMin)}</b><span>min Cardio</span></div>` : vol ? `<div class="stat"><b>${Math.round(vol)}</b><span>kg Volumen</span></div>` : `<div class="stat"><b>${entries.filter(e => !isHold(exById(e.exId))).reduce((a, e) => a + e.sets.reduce((b, s) => b + (s.r || 0), 0), 0)}</b><span>Wiederholungen</span></div>`}</div>
+    ${prs.length ? `<div class="card"><div class="pr" style="margin-bottom:6px">⭐ Neue Rekorde</div>${prs.map(e => `<div class="small">${esc(exById(e.exId).name)}</div>`).join('')}</div>` : ''}
     <button class="btn block" data-a="closeSheet">Schließen</button>`);
 }
 
@@ -1794,7 +1880,7 @@ function pickExercise(cb, title = 'Übung wählen', swap = null) {
   if (swap) {
     const ex = exById(swap.exId);
     ui.swap = { ex, used: swap.used, saved: { pickFilter: ui.pickFilter, pickArea: ui.pickArea, pickCat: ui.pickCat } };
-    ui.pickFilter = MUSCLES.includes(ex.muscle) ? ex.muscle : 'Alle'; ui.pickArea = 'HN'; ui.pickCat = 'Alle';
+    ui.pickFilter = MUSCLES.includes(ex.muscle) ? ex.muscle : 'Alle'; ui.pickArea = isBw(ex) ? 'BW' : 'HN'; ui.pickCat = 'Alle';
   }
   openSheet(`<h2 style="margin-top:6px">${title}</h2>${swap ? `<div class="small muted" style="margin:-4px 0 10px">Ersatz für <b>${esc(ui.swap.ex.name)}</b> · ${esc(ui.swap.ex.muscle)}</div>` : ''}<input type="search" placeholder="Suchen…" data-f="pickQ" style="margin-bottom:10px">
     <div id="pickArea"></div><div id="pickCat"></div><div class="chips" id="pickChips"></div><div class="list" id="pickList"></div>`);
@@ -1809,7 +1895,7 @@ function renderPick() {
   let list = base.filter(e => ui.pickFilter === 'Alle' || e.muscle === ui.pickFilter), note = '';
   if (sw && !list.length && !q) {   // kein zweites Gerät mit diesem Hauptmuskel: Geräte zeigen, die ihn mittrainieren
     list = base.filter(e => (e.sec || []).includes(ui.pickFilter));
-    if (list.length) note = `<div class="small muted" style="padding:8px 0">Kein weiteres Gerät mit Hauptmuskel ${esc(ui.pickFilter)}. Diese trainieren ihn mit:</div>`;
+    if (list.length) note = `<div class="small muted" style="padding:8px 0">Keine weitere Übung mit Hauptmuskel ${esc(ui.pickFilter)}. Diese trainieren ihn mit:</div>`;
   }
   // Beim Tauschen: ähnlichste zuerst (gleiche Nebenmuskeln), bereits eingeplante Übungen ans Ende
   const inUse = e => sw && sw.used.includes(e.id) ? 1 : 0;
@@ -1856,7 +1942,7 @@ const A = {
     }
     if (!s.done) {
       if (s.r === '') s.r = String(e.sugg.r || e.t.repMax);
-      if (s.rir === '') s.rir = String(e.t.rir);
+      if (s.rir === '' && !isHold(exById(e.exId))) s.rir = String(e.t.rir);
       if (s.w === '' && e.sugg.w != null) s.w = fmtN(e.sugg.w);
       s.done = true;
       // Gewicht auf folgende offene Sätze übertragen
@@ -1871,7 +1957,7 @@ const A = {
   timerAdd: el => { const t = S.current.timer; if (!t) return; t.end += (+el.dataset.k) * 1000; t.total = Math.max(1, t.total + (+el.dataset.k)); if (t.end > Date.now()) t.beeped = false; save(); },
   timerStop: () => { S.current.timer = null; save(); renderWorkout(); },
   woAddEx: () => pickExercise(id => {
-    closeSheet(); S.current.entries.push(makeEntry(id, {})); save(); renderWorkout();
+    closeSheet(); S.current.entries.push(makeEntry(id, kindT(id))); save(); renderWorkout();
     setTimeout(() => { const s = $('#woscroll'); s.scrollTop = s.scrollHeight; }, 50);
   }),
   exMenu: el => {
@@ -1935,13 +2021,13 @@ const A = {
       ['Tag löschen', () => { if (!confirm(`„${d.name}“ löschen?`)) return; p.days = p.days.filter(x => x !== d); ui.dayId = null; save(); render(); }, true],
     ]);
   },
-  addItem: () => pickExercise(id => { curDay().items.push({ id: uid(), exId: id, sets: 3, repMin: 8, repMax: 12, rir: 2, rest: 120, minutes: 15, level: 8 }); save(); closeSheet(); render(); $('#view').scrollTop = 1e6; }),
+  addItem: () => pickExercise(id => { curDay().items.push({ id: uid(), exId: id, sets: 3, repMin: 8, repMax: 12, rir: 2, rest: 120, minutes: 15, level: 8, ...kindT(id) }); save(); closeSheet(); render(); $('#view').scrollTop = 1e6; }),
   itemUp: el => { move(curDay().items, +el.dataset.i, -1); save(); render(); },
   itemDown: el => { move(curDay().items, +el.dataset.i, 1); save(); render(); },
   itemMenu: el => {
     const d = curDay(), i = +el.dataset.i;
     menu([
-      ['Übung tauschen', () => pickExercise(id => { d.items[i] = Object.assign({ sets: 3, repMin: 8, repMax: 12, rir: 2, rest: 120, minutes: 15, level: 8 }, d.items[i], { exId: id }); save(); closeSheet(); render(); }, 'Übung tauschen', { exId: d.items[i].exId, used: d.items.map(x => x.exId) })],
+      ['Übung tauschen', () => pickExercise(id => { d.items[i] = Object.assign({ sets: 3, repMin: 8, repMax: 12, rir: 2, rest: 120, minutes: 15, level: 8 }, d.items[i], { exId: id }, swapT(d.items[i].exId, id)); save(); closeSheet(); render(); }, 'Übung tauschen', { exId: d.items[i].exId, used: d.items.map(x => x.exId) })],
       ['Verlauf ansehen', () => openSheet(exDetailHTML(d.items[i].exId))],
       ['Entfernen', () => { d.items.splice(i, 1); save(); render(); }, true],
     ]);
